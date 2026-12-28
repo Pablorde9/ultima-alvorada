@@ -1,0 +1,10 @@
+{
+  // The game's page and the service that passes turns between two players.
+  "name": "ultima-alvorada",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "send_metrics": false,
+  "assets": { "directory": "../web", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}
