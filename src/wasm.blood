@@ -1,0 +1,501 @@
+/// What the browser calls. JavaScript owns the match as bytes and passes them back each time.
+///
+/// The bytes: a 32-byte header, then `COUNT` bytes each for terrain, height and gold, then 12
+/// bytes per unit. Numbers of two or more bytes are little-endian. `web/rules.js` mirrors this.
+namespace alvorada.wasm
+
+const HEADER: u64 = 32
+const UNITS: u64 = 1157
+const UNIT: u64 = 12
+/// After the units: what only matters when two play.
+const PAIR: u64 = 3077
+pub const SIZE: u64 = 3103
+
+const KINDS: [alvorada.game.Kind; 29] = [
+    .Miner, .Sword, .Zombie, .Archer, .Knight, .Healer, .Runner, .Brute, .Spitter, .Wall, .Tower, .Barracks, .House, .Torch,
+    .Commander, .King, .Phalanx, .Companion, .Alexander, .Elephant, .Darius,
+    .Legionary, .Ballista, .Caesar, .Vercingetorix,
+    .HorseArcher, .Lancer, .Genghis, .Jiujin,
+]
+
+priv fn terrain(b: u8) -> alvorada.map.Terrain {
+    match b {
+        1 => .Plain,
+        2 => .Forest,
+        3 => .Hill,
+        4 => .Peak,
+        5 => .Water,
+        6 => .Bridge,
+        7 => .Mine,
+        8 => .Base,
+        _ => .Void,
+    }
+}
+
+priv fn code(t: alvorada.map.Terrain) -> u8 {
+    match t {
+        .Void => 0,
+        .Plain => 1,
+        .Forest => 2,
+        .Hill => 3,
+        .Peak => 4,
+        .Water => 5,
+        .Bridge => 6,
+        .Mine => 7,
+        .Base => 8,
+    }
+}
+
+priv fn kind(b: u64) -> alvorada.game.Kind { KINDS[b] }
+priv fn kind_code(k: alvorada.game.Kind) -> u64 {
+    match k {
+        .Miner => 0,
+        .Sword => 1,
+        .Zombie => 2,
+        .Archer => 3,
+        .Knight => 4,
+        .Healer => 5,
+        .Runner => 6,
+        .Brute => 7,
+        .Spitter => 8,
+        .Wall => 9,
+        .Tower => 10,
+        .Barracks => 11,
+        .House => 12,
+        .Torch => 13,
+        .Commander => 14,
+        .King => 15,
+        .Phalanx => 16,
+        .Companion => 17,
+        .Alexander => 18,
+        .Elephant => 19,
+        .Darius => 20,
+        .Legionary => 21,
+        .Ballista => 22,
+        .Caesar => 23,
+        .Vercingetorix => 24,
+        .HorseArcher => 25,
+        .Lancer => 26,
+        .Genghis => 27,
+        .Jiujin => 28,
+    }
+}
+
+priv fn battle(b: u8) -> alvorada.game.Battle {
+    match b {
+        1 => .Gaugamela,
+        2 => .Alesia,
+        3 => .Yehuling,
+        _ => .Village,
+    }
+}
+
+priv fn battle_code(b: alvorada.game.Battle) -> u8 {
+    match b {
+        .Village => 0,
+        .Gaugamela => 1,
+        .Alesia => 2,
+        .Yehuling => 3,
+    }
+}
+
+priv fn mode(b: u8) -> alvorada.game.Mode {
+    match b {
+        1 => .Coop,
+        2 => .Duel,
+        _ => .Solo,
+    }
+}
+
+priv fn put(mut b: [u8], at: u64, n: u64) {
+    b[at] = (n % 256).to_u8()
+    b[at + 1] = (n / 256 % 256).to_u8()
+}
+priv fn get(b: [u8], at: u64) -> u64 { b[at].to_u64() + b[at + 1].to_u64() * 256 }
+
+priv fn save(g: alvorada.game.Game, mut b: [u8]) {
+    b[0] = g.turn.to_u8()
+    b[1] = match g.status {
+        .Playing => 0,
+        .Won => 1,
+        .Lost => 2,
+    }
+    b[2] = g.hall.to_u8()
+    b[3] = g.units.len().to_u8()
+    put(mut b, 4, g.gold)
+    put(mut b, 6, g.next_id)
+    put(mut b, 8, g.kills)
+    put(mut b, 10, g.seed % 65536)
+    put(mut b, 12, g.seed / 65536)
+    b[14] = if g.easy { 1 } else { 0 }
+    b[15] = g.level.to_u8()
+    put(mut b, 16, g.wood)
+    // The rest of the header is worked out from the match, for display only.
+    b[18] = alvorada.game.army(g).to_u8()
+    b[19] = alvorada.game.army_limit(g).to_u8()
+    b[20] = alvorada.game.hall_limit(g).to_u8()
+    b[21] = (alvorada.game.upgrade_cost(g) ?? 0).to_u8()
+    b[22] = alvorada.game.own(g, .Barracks).to_u8()
+    b[23] = battle_code(g.battle)
+    for i in 0..3u64 {
+        b[24 + i] = g.wait[i].to_u8()
+        b[28 + i] = if alvorada.game.can_cast(g, i) { 1 } else { 0 }
+    }
+    b[27] = alvorada.game.KING_TURN.to_u8()
+    b[31] = alvorada.game.gate_holder(g)
+    b[PAIR] = match g.mode {
+        .Solo => 0,
+        .Coop => 1,
+        .Duel => 2,
+    }
+    b[PAIR + 1] = g.now
+    b[PAIR + 2] = g.winner
+    b[PAIR + 3] = battle_code(g.host)
+    put(mut b, PAIR + 4, g.base)
+    b[PAIR + 6] = battle_code(g.idle.host)
+    b[PAIR + 7] = g.idle.level.to_u8()
+    put(mut b, PAIR + 8, g.idle.base)
+    put(mut b, PAIR + 10, g.idle.gold)
+    put(mut b, PAIR + 12, g.idle.wood)
+    put(mut b, PAIR + 14, g.idle.kills)
+    b[PAIR + 16] = g.idle.hall.to_u8()
+    for i in 0..3u64 { b[PAIR + 17 + i] = g.idle.wait[i].to_u8() }
+    let n = alvorada.hex.COUNT
+    for i in 0..n {
+        b[HEADER + i] = code(g.map.tiles[i])
+        b[HEADER + n + i] = g.map.lift[i]
+        b[HEADER + 2 * n + i] = g.map.gold[i]
+    }
+    for i in 0..g.units.len() {
+        let u = g.units[i]
+        let at = UNITS + UNIT * i
+        put(mut b, at, u.id)
+        put(mut b, at + 2, u.cell)
+        b[at + 4] = kind_code(u.kind).to_u8()
+        b[at + 5] = u.hp.to_u8()
+        b[at + 6] = alvorada.game.full_hp(u).to_u8()
+        b[at + 7] = u.carry.to_u8() + 16 * u.owner
+        b[at + 8] = (if u.moved { 1u8 } else { 0u8 }) + (if u.acted { 2u8 } else { 0u8 }) + (if u.stunned { 4u8 } else { 0u8 }) + (if u.guarded { 8u8 } else { 0u8 }) + 16 * u.ride + 64 * u.lured
+        b[at + 9] = (if u.wood { 1u8 } else { 0u8 }) + 2 * u.xp.to_u8()
+        put(mut b, at + 10, u.order)
+    }
+}
+
+priv fn load(b: [u8]) -> alvorada.game.Game {
+    let n = alvorada.hex.COUNT
+    let tiles = Vec.with_capacity<alvorada.map.Terrain>(n)
+    let lift = Vec.with_capacity<u8>(n)
+    let gold = Vec.with_capacity<u8>(n)
+    for i in 0..n {
+        tiles.push(terrain(b[HEADER + i]))
+        lift.push(b[HEADER + n + i])
+        gold.push(b[HEADER + 2 * n + i])
+    }
+    let units: Vec<alvorada.game.Unit> = []
+    for i in 0..b[3].to_u64() {
+        let at = UNITS + UNIT * i
+        units.push(alvorada.game.Unit {
+            id: get(b, at)
+            cell: get(b, at + 2)
+            kind: kind(b[at + 4].to_u64())
+            hp: b[at + 5].to_u64()
+            carry: b[at + 7].to_u64() % 16
+            owner: b[at + 7] / 16
+            moved: b[at + 8] % 2 == 1
+            acted: b[at + 8] / 2 % 2 == 1
+            stunned: b[at + 8] / 4 % 2 == 1
+            guarded: b[at + 8] / 8 % 2 == 1
+            ride: b[at + 8] / 16 % 4
+            lured: b[at + 8] / 64
+            order: get(b, at + 10)
+            wood: b[at + 9] % 2 == 1
+            xp: b[at + 9].to_u64() / 2
+        })
+    }
+    alvorada.game.Game {
+        map: alvorada.map.Map { tiles, lift, gold }
+        units
+        turn: b[0].to_u64()
+        status: match b[1] {
+            0 => .Playing,
+            1 => .Won,
+            _ => .Lost,
+        }
+        hall: b[2].to_u64()
+        gold: get(b, 4)
+        wood: get(b, 16)
+        level: b[15].to_u64()
+        next_id: get(b, 6)
+        kills: get(b, 8)
+        wait: [b[24].to_u64(), b[25].to_u64(), b[26].to_u64()]
+        seed: get(b, 10) + get(b, 12) * 65536
+        easy: b[14] == 1
+        battle: battle(b[23])
+        mode: mode(b[PAIR])
+        now: b[PAIR + 1]
+        winner: b[PAIR + 2]
+        host: battle(b[PAIR + 3])
+        base: get(b, PAIR + 4)
+        idle: alvorada.game.Camp {
+            host: battle(b[PAIR + 6])
+            level: b[PAIR + 7].to_u64()
+            base: get(b, PAIR + 8)
+            gold: get(b, PAIR + 10)
+            wood: get(b, PAIR + 12)
+            kills: get(b, PAIR + 14)
+            hall: b[PAIR + 16].to_u64()
+            wait: [b[PAIR + 17].to_u64(), b[PAIR + 18].to_u64(), b[PAIR + 19].to_u64()]
+        }
+    }
+}
+
+/// Eight bytes per event: its code, a small amount, then the unit and a cell, target or turn.
+priv fn write_log(log: Vec<alvorada.game.Event>, mut out: [u8]) -> u32 {
+    let n = std.num.min(log.len(), out.len() / 8)
+    for i in 0..n {
+        let (what, amount, unit, other): (u8, u64, u64, u64) = match log[i] {
+            .Step { unit, cell } => (1, 0, unit, cell),
+            .Strike { unit, target, amount } => (2, amount, unit, target),
+            .HitHall { unit, amount, cell } => (3, amount, unit, cell),
+            .Die { unit } => (4, 0, unit, 0),
+            .Mine { unit, cell, amount } => (5, amount, unit, cell),
+            .Deliver { unit, amount, wood } => (6, amount, unit, if wood { 1u64 } else { 0u64 }),
+            .Spawn { unit, cell } => (7, 0, unit, cell),
+            .Heal { unit, amount } => (8, amount, unit, 0),
+            .Turn { turn } => (9, 0, 0, turn),
+            .Cast { unit, power } => (10, power, unit, 0),
+            .Promote { unit, rank } => (11, rank, unit, 0),
+            .Pass { player } => (12, 0, 0, player),
+        }
+        let at = 8 * i
+        out[at] = what
+        out[at + 1] = amount.to_u8()
+        put(mut out, at + 2, unit)
+        put(mut out, at + 4, other)
+        put(mut out, at + 6, 0)
+    }
+    n.to_u32()
+}
+
+/// Columns, rows and the base's cell, packed as `cell << 16 | rows << 8 | columns`.
+@export("ua_info")
+pub fn info() -> u32 {
+    (alvorada.map.BASE << 16 | alvorada.hex.HEIGHT << 8 | alvorada.hex.WIDTH).to_u32()
+}
+
+/// Eight bytes about a kind of unit: gold, wood, health, damage, movement, range, whether it needs
+/// a barracks, and its side (0 people, 1 buildings, 2 undead).
+@export("ua_stats")
+pub fn stats(k: u32, mut out: [u8]) {
+    let what = kind(k.to_u64())
+    let s = alvorada.game.stats(what)
+    out[0] = s.cost.to_u8()
+    out[1] = s.wood.to_u8()
+    out[2] = s.hp.to_u8()
+    out[3] = s.damage.to_u8()
+    out[4] = s.move_points.to_u8()
+    out[5] = s.range.to_u8()
+    out[6] = if s.needs_barracks { 1 } else { 0 }
+    out[7] = if alvorada.game.undead(what) { 2 } else if alvorada.game.building(what) { 1 } else { 0 }
+}
+
+/// Zombies that rise when `turn` begins.
+@export("ua_horde")
+pub fn horde(turn: u32, easy: u32) -> u32 { alvorada.game.horde(turn.to_u64(), easy == 1).to_u32() }
+
+@export("ua_start")
+pub fn start(seed: u32, easy: u32, where: u32, mut state: [u8]) {
+    save(alvorada.game.start_at(seed.to_u64(), easy == 1, battle(where.to_u8())), mut state)
+}
+
+/// Starts a match for two: `how` is 1 for a shared hall and 2 for a duel; then whose leader each brings.
+@export("ua_start_pair")
+pub fn start_pair(seed: u32, easy: u32, where: u32, how: u32, first: u32, second: u32, mut state: [u8]) {
+    save(alvorada.game.start_match(seed.to_u64(), easy == 1, battle(where.to_u8()), mode(how.to_u8()), battle(first.to_u8()), battle(second.to_u8())), mut state)
+}
+
+/// Starts the match that the tutorial plays on.
+@export("ua_lesson")
+pub fn lesson(mut state: [u8]) { save(alvorada.game.lesson(), mut state) }
+
+/// Two planes of bytes: what the unit would do at each cell, and the cost to walk there.
+@export("ua_options")
+pub fn options(state: [u8], unit: u32, mut out: [u8]) {
+    let g = load(state)
+    let n = alvorada.hex.COUNT
+    for i in 0..2 * n { out[i] = 0 }
+    let .Some(at) = alvorada.game.index_of(g, unit.to_u64()) else { return }
+    let o = alvorada.game.options(g, g.units[at])
+    for i in 0..n {
+        out[i] = match o.choice[i] {
+            .Nothing => 0,
+            .Move => 1,
+            .Attack => 2,
+            .Mine => 3,
+            .Deliver => 4,
+            .Heal => 5,
+        }
+        out[n + i] = o.walked[i].to_u8()
+    }
+}
+
+/// Marks with 1 the cells where a kind of unit can be hired or built now.
+@export("ua_spots")
+pub fn spots(state: [u8], k: u32, mut out: [u8]) {
+    let g = load(state)
+    for i in 0..alvorada.hex.COUNT {
+        out[i] = if alvorada.game.can_place(g, kind(k.to_u64()), i) { 1 } else { 0 }
+    }
+}
+
+/// Marks with 1 the cells a player can see.
+@export("ua_seen")
+pub fn seen(state: [u8], player: u32, mut out: [u8]) {
+    let clear = alvorada.game.seen_by(load(state), player.to_u8())
+    for i in 0..alvorada.hex.COUNT { out[i] = if clear[i] { 1 } else { 0 } }
+}
+
+/// Marks with 1 the cells the leader can charge now.
+@export("ua_targets")
+pub fn targets(state: [u8], mut out: [u8]) {
+    let hit = alvorada.game.charge_targets(load(state))
+    for i in 0..alvorada.hex.COUNT { out[i] = if hit[i] { 1 } else { 0 } }
+}
+
+priv fn finish(done: bool, g: alvorada.game.Game, log: Vec<alvorada.game.Event>, mut state: [u8], mut events: [u8]) -> i32 {
+    if !done { return -1 }
+    save(g, mut state)
+    write_log(log, mut events).to_i32()
+}
+
+// Each action changes `state`, writes its events and returns how many, or -1 when refused.
+
+@export("ua_send")
+pub fn send(mut state: [u8], unit: u32, cell: u32, mut events: [u8]) -> i32 {
+    let g = load(state)
+    let log: Vec<alvorada.game.Event> = []
+    let done = cell.to_u64() < alvorada.hex.COUNT && alvorada.game.send(mut g, unit.to_u64(), cell.to_u64(), mut log)
+    finish(done, g, log, mut state, mut events)
+}
+
+@export("ua_place")
+pub fn place(mut state: [u8], k: u32, cell: u32, mut events: [u8]) -> i32 {
+    let g = load(state)
+    let log: Vec<alvorada.game.Event> = []
+    let done = cell.to_u64() < alvorada.hex.COUNT && alvorada.game.place(mut g, kind(k.to_u64()), cell.to_u64(), mut log)
+    finish(done, g, log, mut state, mut events)
+}
+
+@export("ua_assign")
+pub fn assign(mut state: [u8], unit: u32, mine: u32, mut events: [u8]) -> i32 {
+    let g = load(state)
+    let log: Vec<alvorada.game.Event> = []
+    let done = mine.to_u64() < alvorada.hex.COUNT && alvorada.game.assign(mut g, unit.to_u64(), mine.to_u64(), mut log)
+    finish(done, g, log, mut state, mut events)
+}
+
+@export("ua_order")
+pub fn order(mut state: [u8], unit: u32, mut events: [u8]) -> i32 {
+    let g = load(state)
+    let done = alvorada.game.toggle_order(mut g, unit.to_u64())
+    finish(done, g, [], mut state, mut events)
+}
+
+@export("ua_upgrade")
+pub fn upgrade(mut state: [u8], mut events: [u8]) -> i32 {
+    let g = load(state)
+    let done = alvorada.game.upgrade(mut g)
+    finish(done, g, [], mut state, mut events)
+}
+
+@export("ua_cast")
+pub fn cast(mut state: [u8], power: u32, mut events: [u8]) -> i32 {
+    let g = load(state)
+    let log: Vec<alvorada.game.Event> = []
+    let done = alvorada.game.cast(mut g, power.to_u64(), mut log)
+    finish(done, g, log, mut state, mut events)
+}
+
+/// The leader's charge at one of the dead; `ua_targets` tells which.
+@export("ua_charge")
+pub fn charge(mut state: [u8], cell: u32, mut events: [u8]) -> i32 {
+    let g = load(state)
+    let log: Vec<alvorada.game.Event> = []
+    let done = cell.to_u64() < alvorada.hex.COUNT && alvorada.game.charge(mut g, cell.to_u64(), mut log)
+    finish(done, g, log, mut state, mut events)
+}
+
+@export("ua_end_turn")
+pub fn end_turn(mut state: [u8], mut events: [u8]) -> i32 {
+    let g = load(state)
+    let log: Vec<alvorada.game.Event> = []
+    let done = alvorada.game.end_turn(mut g, mut log)
+    finish(done, g, log, mut state, mut events)
+}
+
+/// The events that ending the turn now would cause; `state` stays as it is.
+@export("ua_forecast")
+pub fn forecast(state: [u8], mut events: [u8]) -> u32 {
+    write_log(alvorada.game.forecast(load(state)), mut events)
+}
+
+/// Build entry: a library keeps only the exports its entry can reach.
+@export("ua_root")
+pub fn root(run: u32) -> u32 {
+    if run != 1 { return 0 }
+    let state = Vec.filled<u8>(SIZE, 0)
+    let out = Vec.filled<u8>(16384, 0)
+    lesson(mut state)
+    start_pair(1, 0, 1, 2, 3, 2, mut state)
+    start(1, 0, 1, mut state)
+    options(state, 1, mut out)
+    stats(0, mut out)
+    spots(state, 0, mut out)
+    seen(state, 0, mut out)
+    targets(state, mut out)
+    let n = send(mut state, 1, 0, mut out) + place(mut state, 0, 0, mut out) + upgrade(mut state, mut out) + cast(mut state, 0, mut out) + charge(mut state, 0, mut out) + order(mut state, 1, mut out) + assign(mut state, 1, 0, mut out) + end_turn(mut state, mut out)
+    forecast(state, mut out) + info() + horde(2, 0) + (if n > 0 { 1 } else { 0 })
+}
+
+test "a match survives the trip through bytes" {
+    let bytes = Vec.filled<u8>(SIZE, 0)
+    let again = Vec.filled<u8>(SIZE, 0)
+    let events = Vec.filled<u8>(16384, 0)
+    assert UNITS == HEADER + 3 * alvorada.hex.COUNT
+    assert PAIR == UNITS + UNIT * alvorada.game.MAX_UNITS
+    start(70000, 1, 1, mut bytes)
+    assert order(mut bytes, 1, mut events) == 0
+    for _ in 0..9u64 { assert end_turn(mut bytes, mut events) > 0 }
+    let g = load(bytes)
+    assert g.seed == 70000 && g.easy && g.battle == .Gaugamela && g.turn == 10
+    // Only the slots of living units carry meaning.
+    save(g, mut again)
+    for i in 0..UNITS + UNIT * g.units.len() { assert bytes[i] == again[i] }
+}
+test "a match for two survives it too" {
+    let bytes = Vec.filled<u8>(SIZE, 0)
+    let again = Vec.filled<u8>(SIZE, 0)
+    let events = Vec.filled<u8>(16384, 0)
+    start_pair(5, 0, 1, 2, 3, 2, mut bytes)
+    for _ in 0..9u64 { assert end_turn(mut bytes, mut events) > 0 }
+    let g = load(bytes)
+    assert g.mode == .Duel && g.now == 1 && g.turn == 5 && g.host == .Alesia && g.idle.host == .Yehuling && g.base != g.idle.base
+    save(g, mut again)
+    for i in 0..UNITS + UNIT * g.units.len() { assert bytes[i] == again[i] }
+    for i in PAIR..SIZE { assert bytes[i] == again[i] }
+}
+test "kind codes round-trip" {
+    for k in 0..29u64 { assert kind_code(kind(k)) == k }
+}
+
+test "refused actions change nothing" {
+    let bytes = Vec.filled<u8>(SIZE, 0)
+    let events = Vec.filled<u8>(800, 0)
+    start(3, 0, 0, mut bytes)
+    let before = bytes.clone()
+    assert send(mut bytes, 99, 5, mut events) == -1
+    assert send(mut bytes, 1, 9999, mut events) == -1
+    assert place(mut bytes, 1, 178, mut events) == -1
+    assert upgrade(mut bytes, mut events) == -1
+    assert bytes == before
+}
