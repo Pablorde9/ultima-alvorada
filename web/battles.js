@@ -1,0 +1,76 @@
+// Everything that changes with the battle but is not a rule: names, texts, colours. By the battle's number in game.blood.
+import { KIND } from './rules.js';
+
+/// By power, as in game.blood: name, what it does, colour, reach of the ring.
+export const POWERS = [
+  ['Giro', 'Golpeia todos os mortos ao lado', '#ffd34f', 1], ['Grito de guerra', 'Quem estiver a até 2 casas pode agir de novo', '#ff8a4a', 2], ['Clarão', 'Mortos a até 3 casas perdem o próximo turno', '#fff6c8', 3], ['', '', '#a35cff', 1],
+  ['Carga dos Companheiros', 'Cavalga até um morto e causa 1 a mais de dano por casa percorrida (até 5). Quem está ao lado do alvo perde o próximo turno. Só antes de andar', '#ffd34f', 1.2],
+  ['Martelo e bigorna', 'Todo morto a até 4 casas, com dois ou mais dos seus ao lado dele, sofre 4 de dano', '#8fb4ff', 4],
+  ['Testudo', 'Ele e todos os soldados a até 2 casas sofrem 2 a menos de dano até o próximo turno', '#e0584f', 2],
+  ['Às máquinas!', 'Torres e balistas a até 4 casas atiram já, além do tiro normal, e toda construção ali recupera 5 de resistência', '#ffb04a', 4],
+  ['A reserva de Labieno', 'Um legionário chega ao lado dele, de graça e pronto para lutar', '#ffd34f', 1],
+  ['Retirada fingida', 'Mortos a até 4 casas largam tudo para perseguir Gêngis e, no turno seguinte, sofrem 2 a mais de dano. Depois de usar, ele ainda cavalga 3 casas', '#7fb4e6', 4],
+  ['Chuva de flechas', 'Todos os arqueiros a até 3 casas atiram já, além do tiro normal', '#ffd34f', 3],
+  ['Cavalos de reserva', 'Cavaleiros a até 3 casas que já se moveram ou atacaram podem cavalgar de novo', '#ffb04a', 3],
+];
+const NAMES = ['Trabalhador', 'Espadachim', 'Zumbi', 'Arqueiro', 'Cavaleiro', 'Curandeira', 'Corredor', 'Brutamontes', 'Cuspidor', 'Muralha', 'Torre', 'Quartel', 'Casa', 'Tocha', 'Comandante', 'Rei dos Mortos', 'Falangita', 'Companheiro', 'Alexandre', 'Elefante de guerra', 'Dario III', 'Legionário', 'Balista', 'César', 'Vercingetórix', 'Arqueiro montado', 'Lanceiro da guarda', 'Gêngis Khan', 'Wanyan Jiujin'];
+const ABOUT = ['Minera e corta madeira sozinho', 'Forte e resistente', '', 'Atira de longe, e mais longe ainda das colinas', 'Atravessa o campo em um turno', 'Cura 4 de vida de quem estiver ao lado',
+  'Muito rápido e frágil', 'Lento. Causa o dobro de dano em construções', 'Ataca a 2 casas de distância', 'Bloqueia os mortos, mas deixa os seus passarem', 'Atira sozinha no fim do turno', 'Libera cavaleiros e curandeiras, e recruta ao lado', 'Mais 4 lugares no exército (até 3 casas)', 'Afasta a névoa, e os mortos não correm à noite por perto', 'Se cair, volta para a sede ao amanhecer', 'Atinge todos ao redor e chama mais mortos.\nO sol só nasce quando ele cair.',
+  'A sarissa alcança 2 casas e causa 2 a mais em elefantes e em Dario. Ao lado de outro falangita, sofre 1 a menos', 'Causa até 2 a mais de dano conforme a distância que cavalga', 'Quem luta a até 2 casas dele causa 1 a mais. Cavalgar aumenta o dano. Se cair, volta ao amanhecer', 'Lento. Causa o dobro de dano em construções.\nFalangitas são a resposta', 'Atinge todos ao redor e chama os Imortais.\nO sol só nasce quando ele cair.',
+  'Ao lado de uma construção, sofre 1 a menos de dano', 'Alcança 4 casas, mas só atira se não andou no turno', 'Soldados e construções a até 2 casas dele sofrem 1 a menos de dano. Se cair, volta ao amanhecer', 'Atinge todos ao redor, e os mortos perto dele causam 1 a mais.\nO sol só nasce quando ele cair.',
+  'Depois de atirar, ainda cavalga até 3 casas', 'Causa 2 a mais de dano em quem já está ferido', 'Cavaleiros que partem de até 2 casas dele andam 2 casas a mais. Se cair, volta ao amanhecer', 'Atinge todos ao redor, e os mortos perto dele sofrem 1 a menos de dano.\nO sol só nasce quando ele cair.'];
+const swap = (list, changes) => list.map((x, i) => changes[i] ?? x);
+const PLURAL = { [KIND.ZOMBIE]: 'zumbis', [KIND.RUNNER]: 'corredores', [KIND.BRUTE]: 'brutamontes', [KIND.SPITTER]: 'cuspidores' };
+const buildings = [KIND.WALL, KIND.TOWER, KIND.HOUSE, KIND.TORCH, KIND.BARRACKS];
+
+export const BATTLES = [
+  {
+    key: 'vila', wind: 'leaves', rain: 'Começa a chover', leader: KIND.COMMANDER, foe: KIND.KING, title: 'O Comandante', place: 'A última vila', when: 'Uma guerra sem nome', style: 'Equilibrado',
+    story: 'Uma vila na beira do rio, três pontes e os mortos do outro lado. Sem reis nem glória: só gente comum que decidiu ficar.',
+    gift: 'O rio protege a vila: segure as pontes.',
+    names: NAMES, about: ABOUT, plural: PLURAL, powers: [0, 1, 2], people: [KIND.WORKER, KIND.SWORD, KIND.ARCHER, KIND.KNIGHT, KIND.HEALER], buildings,
+    base: 'Sede da vila', barracks: 'quartel', bossName: 'Rei dos Mortos', opening: 'Dia 1', bossRises: 'O Rei dos Mortos se levanta\nO sol só nasce quando ele cair', bossCalls: 'O Rei chama mais mortos', bossIn: 'O Rei dos Mortos em', bossWaits: 'O sol espera o Rei cair', back: 'O comandante voltou',
+    won: ['A vila sobreviveu', 'O sol nasce sobre a última alvorada.'], lost: ['A vila caiu', 'A sede foi destruída. Mais trabalhadores no começo pagam as torres e o exército do fim.'],
+  },
+  {
+    key: 'gaugamela', wind: 'dust', rain: 'Começa a chover na planície', lastNight: 'A lua escurece\nComo onze noites antes da batalha', omen: true, leader: KIND.ALEXANDER, foe: KIND.DARIUS, title: 'Alexandre, o Grande', place: 'Gaugamela', when: '1º de outubro de 331 a.C.', style: 'Ataque',
+    story: 'Dario mandou aplainar o campo para seus carros de guerra e reuniu um exército muito maior. Alexandre abriu uma brecha na linha persa, cavalgou direto para o rei, e Dario fugiu.\nIsso a história conta. O que ela não conta é que, naquela noite, os mortos se levantaram.',
+    gift: 'Quem luta a até 2 casas de Alexandre causa 1 a mais de dano.',
+    names: swap(NAMES, { [KIND.ZOMBIE]: 'Persa caído', [KIND.RUNNER]: 'Batedor caído', [KIND.SPITTER]: 'Arqueiro caído', [KIND.ARCHER]: 'Arqueiro cretense', [KIND.HEALER]: 'Médico', [KIND.WALL]: 'Paliçada', [KIND.TOWER]: 'Torre de catapulta', [KIND.BARRACKS]: 'Estábulo', [KIND.HOUSE]: 'Tenda' }),
+    about: swap(ABOUT, { [KIND.BARRACKS]: 'Libera Companheiros e médicos, e recruta ao lado', [KIND.HOUSE]: 'Mais 4 lugares no exército (até 3 tendas)', [KIND.ZOMBIE]: 'Soldado de Dario, de pé outra vez', [KIND.SPITTER]: 'Atira a 2 casas de distância' }),
+    plural: { [KIND.RUNNER]: 'batedores', [KIND.ELEPHANT]: 'elefantes', [KIND.SPITTER]: 'arqueiros' }, powers: [4, 5, 1], people: [KIND.WORKER, KIND.PHALANX, KIND.ARCHER, KIND.COMPANION, KIND.HEALER], buildings,
+    base: 'Sede do acampamento', barracks: 'estábulo', bossName: 'Dario III', opening: 'Gaugamela\n1º de outubro de 331 a.C.', bossRises: 'Dario volta para terminar a batalha\nO sol só nasce quando ele cair', bossCalls: 'Dario chama outro Imortal', bossIn: 'Dario em', bossWaits: 'O sol espera Dario cair', back: 'Alexandre voltou',
+    won: ['Gaugamela é sua', 'Dario caiu pela segunda vez, e agora não se levanta. O sol nasce sobre a planície.'], lost: ['O acampamento caiu', 'A sede foi destruída. Mantenha os falangitas lado a lado e Alexandre por perto.'],
+  },
+  {
+    key: 'alesia', wind: 'leaves', rain: 'Chove sobre as trincheiras', lastNight: 'A última noite do cerco\nEles vêm de dentro e de fora', leader: KIND.CAESAR, foe: KIND.VERCINGETORIX, title: 'Júlio César', place: 'Alésia', when: 'Setembro de 52 a.C.', style: 'Defesa e construção',
+    story: 'César cercou Vercingetórix na colina de Alésia com quilômetros de muralha. Quando um exército enorme veio salvar os gauleses, ele ergueu outra muralha, virada para fora, e lutou entre as duas.\nRoma venceu. Mas ninguém enterrou os mortos daquela colina.',
+    gift: 'Os mortos vêm da cidade e das bordas do mapa. Soldados e construções a até 2 casas de César sofrem 1 a menos de dano.',
+    names: swap(NAMES, { [KIND.ZOMBIE]: 'Gaulês caído', [KIND.RUNNER]: 'Caçador caído', [KIND.BRUTE]: 'Campeão gaulês', [KIND.SPITTER]: 'Arqueiro gaulês', [KIND.ARCHER]: 'Arqueiro auxiliar', [KIND.HEALER]: 'Médico', [KIND.WALL]: 'Paliçada com estacas', [KIND.TOWER]: 'Torre de cerco', [KIND.BARRACKS]: 'Arsenal', [KIND.HOUSE]: 'Tenda' }),
+    about: swap(ABOUT, { [KIND.WALL]: 'Bloqueia os mortos, mas deixa os seus passarem. Quem a ataca de perto sofre 2 de dano', [KIND.BARRACKS]: 'Libera balistas e médicos, e recruta ao lado', [KIND.HOUSE]: 'Mais 4 lugares no exército (até 3 tendas)', [KIND.ZOMBIE]: 'Guerreiro de Vercingetórix, de pé outra vez', [KIND.SPITTER]: 'Atira a 2 casas de distância' }),
+    plural: { [KIND.RUNNER]: 'caçadores', [KIND.BRUTE]: 'campeões', [KIND.SPITTER]: 'arqueiros' }, powers: [6, 7, 8], people: [KIND.WORKER, KIND.LEGIONARY, KIND.ARCHER, KIND.BALLISTA, KIND.HEALER], buildings,
+    base: 'Sede do acampamento', barracks: 'arsenal', bossName: 'Vercingetórix', opening: 'Alésia\nSetembro de 52 a.C.', bossRises: 'Vercingetórix cavalga outra vez\nO sol só nasce quando ele cair', bossCalls: 'Vercingetórix chama mais guerreiros', bossIn: 'Vercingetórix em', bossWaits: 'O sol espera Vercingetórix cair', back: 'César voltou',
+    won: ['Alésia resistiu', 'Vercingetórix larga as armas pela segunda vez. O sol nasce entre as duas muralhas.'], lost: ['O cerco foi rompido', 'A sede foi destruída. Paliçadas nos caminhos, legionários ao lado delas e balistas atrás.'],
+  },
+  {
+    key: 'yehuling', wind: 'dust', rain: 'A chuva desce da serra', lastNight: 'A última noite na serra\nTodo o exército Jin está de pé', leader: KIND.GENGHIS, foe: KIND.JIUJIN, title: 'Gêngis Khan', place: 'Yehuling', when: 'Serra da Raposa Selvagem, 1211', style: 'Movimento e emboscada',
+    story: 'O império Jin juntou um exército enorme para fechar as passagens da serra. Os mongóis eram muito menos, e mesmo assim romperam a passagem chamada Boca do Texugo.\nDez anos depois, viajantes ainda contavam que o campo estava branco de ossos. Hoje os ossos se levantam.',
+    gift: 'Uma parede de montanhas, três passagens. Cavaleiros que partem de até 2 casas de Gêngis andam 2 casas a mais.',
+    names: swap(NAMES, { [KIND.ZOMBIE]: 'Soldado Jin caído', [KIND.RUNNER]: 'Mensageiro caído', [KIND.BRUTE]: 'Pagode de ferro', [KIND.SPITTER]: 'Besteiro caído', [KIND.ARCHER]: 'Arqueiro a pé', [KIND.HEALER]: 'Xamã', [KIND.WALL]: 'Círculo de carroças', [KIND.TOWER]: 'Torre de vigia', [KIND.BARRACKS]: 'Curral', [KIND.HOUSE]: 'Ger' }),
+    about: swap(ABOUT, { [KIND.BARRACKS]: 'Libera lanceiros e xamãs, e recruta ao lado', [KIND.HOUSE]: 'Mais 4 lugares no exército (até 3 gers)', [KIND.ZOMBIE]: 'Ficou dez anos na serra, sem túmulo', [KIND.BRUTE]: 'Cavalaria coberta de ferro. Lenta. Causa o dobro de dano em construções', [KIND.SPITTER]: 'Atira a 2 casas de distância' }),
+    plural: { [KIND.RUNNER]: 'mensageiros', [KIND.BRUTE]: 'pagodes de ferro', [KIND.SPITTER]: 'besteiros' }, powers: [9, 10, 11], people: [KIND.WORKER, KIND.RIDER, KIND.ARCHER, KIND.LANCER, KIND.HEALER], buildings,
+    base: 'Sede do acampamento', barracks: 'curral', bossName: 'Wanyan Jiujin', opening: 'Yehuling\nSerra da Raposa Selvagem, 1211', bossRises: 'Wanyan Jiujin volta para fechar a passagem\nO sol só nasce quando ele cair', bossCalls: 'Wanyan Jiujin chama outro soldado', bossIn: 'Wanyan Jiujin em', bossWaits: 'O sol espera Wanyan Jiujin cair', back: 'Gêngis Khan voltou',
+    won: ['A passagem é sua', 'Os ossos voltam a dormir, e o sol nasce sobre a estepe.'], lost: ['O acampamento caiu', 'A sede foi destruída. Atire, afaste-se e volte com os lanceiros quando os mortos estiverem feridos.'],
+  },
+];
+
+/// Colours and scenery of the land, for world.js. The first battle keeps the island as it was.
+export const LANDS = [
+  { plain: '#74b244', hill: '#b3b75c', forest: '#4f8f3d', mine: '#a08a62', base: '#c0a36c', beach: '#e3cd8c', felled: '#97a552', side: '#7d5638', hillSide: '#85796f', cliff: '#ffffff', grass: undefined, trees: ['pine', 'oak'], flag: '#f2b84b', flagAt: [.43, 2.16, -.26], dry: 0, sea: null },
+  { plain: '#c6b069', hill: '#cfa968', forest: '#9aa04f', mine: '#b0905c', base: '#d8c290', beach: '#d9be84', felled: '#c2ab66', side: '#a17a4a', hillSide: '#a9855c', cliff: '#ffdcae', grass: '#ffd98c', trees: ['cypress', 'olive'], flag: '#3a63b4', flagAt: [.71, 2.05, -.5], dry: 1, arid: true,
+    sea: [['#bd9559', '#dcba7c', '#f0dbae'], ['#7f5349', '#c58763', '#f0b98c'], ['#1b2340', '#303c62', '#4c5a86']] },
+  { plain: '#94a84c', hill: '#b7a75a', forest: '#7f8a3c', mine: '#9a8a66', base: '#b99c68', beach: '#a9b05c', felled: '#a3a052', side: '#7a5638', hillSide: '#8a7a64', cliff: '#e9dcc4', grass: '#e6d27a', trees: ['autumnOak', 'pine'], flag: '#c2272d', flagAt: [.67, 1.86, -.5], dry: 1, town: 190, graves: 'cairn',
+    sea: [['#7d9143', '#94a552', '#b9b569'], ['#6f5a40', '#a5794a', '#cf9a5c'], ['#141f33', '#22324a', '#34465f']] },
+  { plain: '#a8b25c', hill: '#b9a868', forest: '#97924a', mine: '#a18e66', base: '#c4aa72', beach: '#c0b56e', felled: '#afa85e', side: '#80623f', hillSide: '#8c7f6c', cliff: '#e4ddd0', grass: '#efdc8c', trees: ['larch', 'pine'], flag: '#3f82c9', flagAt: [.67, 1.86, -.5], dry: 1, pass: true, graves: 'bones',
+    sea: [['#97a255', '#b1b768', '#d3cc8e'], ['#755a4c', '#b48060', '#e3ae7c'], ['#17213a', '#293a58', '#42536f']] },
+];
