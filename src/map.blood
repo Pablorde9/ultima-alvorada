@@ -1,0 +1,460 @@
+/// The battlefield: random terrain that is always playable, movement costs and routes.
+namespace alvorada.map
+
+@derive(Copy, Eq, Show)
+pub enum Terrain { Void, Plain, Forest, Hill, Peak, Water, Bridge, Mine, Base }
+
+pub struct Map {
+    pub tiles: Vec<Terrain>
+    /// Small height differences for drawing; no effect on rules.
+    pub lift: Vec<u8>
+    /// What is left to gather: gold in a mine, wood in a forest.
+    pub gold: Vec<u8>
+}
+
+pub const BASE: u64 = 177
+pub const MINES: u64 = 9
+pub const FAR: u64 = 255
+/// Wood in a forest tile at the start.
+pub const WOOD: u8 = 30
+
+/// Movement points to enter a tile; `.None` when nobody can stand there.
+pub fn cost(t: Terrain) -> Option<u64> {
+    match t {
+        .Plain | .Bridge | .Hill => .Some(1),
+        .Forest => .Some(2),
+        .Void | .Peak | .Water | .Mine | .Base => .None,
+    }
+}
+
+/// What a climb is worth when planning a long way.
+const CLIMB: u64 = 4
+
+/// Going up onto high ground from below. Along the top and down again is ordinary walking.
+pub fn climbs(tiles: Vec<Terrain>, from: u64, to: u64) -> bool { tiles[to] == .Hill && tiles[from] != .Hill }
+
+/// Turn: what fits in one turn, where a climb takes all of it. Road: a long way out from a cell.
+/// Back: a long way towards it, for finding the road home.
+@derive(Copy, Eq)
+priv enum Way { Turn, Road, Back }
+
+/// Cheapest cost of walking from `from` to every cell, over as many turns as it takes.
+pub fn reach(tiles: Vec<Terrain>, from: u64, budget: u64) -> Vec<u64> {
+    spread(tiles, from, budget, Vec.filled<u64>(alvorada.hex.COUNT, 0), .Road)
+}
+
+/// Where one turn of walking leads, with an extra cost per cell; `FAR` closes a cell.
+pub fn one_turn(tiles: Vec<Terrain>, from: u64, budget: u64, extra: Vec<u64>) -> Vec<u64> {
+    spread(tiles, from, budget, extra, .Turn)
+}
+
+/// What it costs to walk from every cell to `goal`.
+pub fn way_to(tiles: Vec<Terrain>, goal: u64, extra: Vec<u64>) -> Vec<u64> {
+    spread(tiles, goal, FAR - 1, extra, .Back)
+}
+
+priv fn spread(tiles: Vec<Terrain>, from: u64, budget: u64, extra: Vec<u64>, way: Way) -> Vec<u64> {
+    let best = Vec.filled<u64>(alvorada.hex.COUNT, FAR)
+    best[from] = 0
+    let queue: Vec<u64> = [from]
+    let i = 0
+    while i < queue.len() {
+        let cell = queue[i]
+        i += 1
+        for dir in 0..6u64 {
+            if alvorada.hex.neighbor(cell, dir) is .Some(n) {
+                if cost(tiles[n]) is .Some(enter) {
+                    let up = if way == .Back { climbs(tiles, n, cell) } else { climbs(tiles, cell, n) }
+                    let step = if up {
+                        if way == .Turn { if cell == from && budget > 0 { budget } else { FAR } } else { CLIMB }
+                    } else if way == .Back { cost(tiles[cell]) ?? 1 } else { enter }
+                    let total = best[cell] + step + extra[n]
+                    if total <= budget && total < best[n] {
+                        best[n] = total
+                        queue.push(n)
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+/// Smooth noise in 0..1 made by blending random values on a coarse grid.
+priv fn noise(seed: u64, x: f64, y: f64) -> f64 {
+    let x0 = x.to_u64()
+    let y0 = y.to_u64()
+    let fx = x - x0.to_f64()
+    let fy = y - y0.to_f64()
+    let sx = fx * fx * (3.0 - 2.0 * fx)
+    let sy = fy * fy * (3.0 - 2.0 * fy)
+    let top = corner(seed, x0, y0) * (1.0 - sx) + corner(seed, x0 + 1, y0) * sx
+    let low = corner(seed, x0, y0 + 1) * (1.0 - sx) + corner(seed, x0 + 1, y0 + 1) * sx
+    top * (1.0 - sy) + low * sy
+}
+
+priv fn corner(seed: u64, x: u64, y: u64) -> f64 {
+    (std.rand.splitmix_word(seed, y * 64 + x) % 10000).to_f64() / 10000.0
+}
+
+/// Rounds the corners of the board so it reads as an island.
+priv fn on_board(cell: u64, ragged: u64) -> bool {
+    let r = alvorada.hex.row(cell)
+    let c = alvorada.hex.col(cell)
+    let from_mid = if r > 7 { r - 7 } else { 7 - r }
+    let cut = if from_mid > 3 { from_mid - 3 + ragged } else { 0 }
+    c >= cut && c + cut < alvorada.hex.WIDTH
+}
+
+/// Everything a unit could need to walk to: open tiles, and at least one side of each mine.
+priv fn connected(tiles: Vec<Terrain>) -> bool {
+    let seen = reach(tiles, BASE, FAR - 1)
+    for cell in 0..alvorada.hex.COUNT {
+        if cost(tiles[cell]) is .Some(_) {
+            if seen[cell] == FAR { return false }
+        }
+        if tiles[cell] == .Mine && !touches(seen, cell) { return false }
+    }
+    true
+}
+
+priv fn touches(seen: Vec<u64>, cell: u64) -> bool {
+    for dir in 0..6u64 {
+        if alvorada.hex.neighbor(cell, dir) is .Some(n) {
+            if seen[n] != FAR { return true }
+        }
+    }
+    false
+}
+
+/// Puts `t` on a tile unless that would cut part of the map off.
+priv fn try_place(mut tiles: Vec<Terrain>, cell: u64, t: Terrain) -> bool {
+    let old = tiles[cell]
+    tiles[cell] = t
+    if connected(tiles) { return true }
+    tiles[cell] = old
+    false
+}
+
+/// A river from the top edge to the bottom one, with three bridges.
+priv fn carve_river(mut tiles: Vec<Terrain>, mut rng: std.rand.Rng) {
+    let c = 11 + rng.below(4)
+    let first = 2 + rng.below(2)
+    for r in 0..alvorada.hex.HEIGHT {
+        let bridge = r == first || r == first + 5 || r == first + 9
+        tiles[alvorada.hex.at(c, r)] = if bridge { .Bridge } else { .Water }
+        if bridge {
+            tiles[alvorada.hex.at(c - 1, r)] = .Plain
+            tiles[alvorada.hex.at(c + 1, r)] = .Plain
+        }
+        let right = rng.below(2) == 1
+        if r % 2 == 0 && (!right || c > 15) && c > 9 { c -= 1 }
+        if r % 2 == 1 && (right || c < 10) && c < 16 { c += 1 }
+    }
+}
+
+/// Mountains from the top edge to the bottom one. The middle pass, the Badger's Mouth, is the widest.
+priv fn raise_ridge(mut tiles: Vec<Terrain>, mut rng: std.rand.Rng) {
+    let c = 11 + rng.below(3)
+    let first = 2 + rng.below(2)
+    for r in 0..alvorada.hex.HEIGHT {
+        let pass = r == first || r == first + 4 || r == first + 5 || r == first + 9
+        let spurs = rng.below(4)
+        tiles[alvorada.hex.at(c, r)] = if pass { .Plain } else { .Peak }
+        if pass {
+            tiles[alvorada.hex.at(c - 1, r)] = .Plain
+            tiles[alvorada.hex.at(c + 1, r)] = .Plain
+        } else {
+            if spurs % 2 == 0 { tiles[alvorada.hex.at(c - 1, r)] = .Hill }
+            if spurs > 1 { tiles[alvorada.hex.at(c + 1, r)] = .Hill }
+        }
+        let right = rng.below(2) == 1
+        if r % 2 == 0 && (!right || c > 14) && c > 10 { c -= 1 }
+        if r % 2 == 1 && (right || c < 11) && c < 15 { c += 1 }
+    }
+}
+
+priv fn place_mines(mut tiles: Vec<Terrain>, mut gold: Vec<u8>, mut rng: std.rand.Rng, town: bool) {
+    let placed: Vec<u64> = []
+    let tries: u64 = 0
+    while placed.len() < MINES && tries < 4000 {
+        tries += 1
+        let cell = rng.below(alvorada.hex.COUNT)
+        let away = alvorada.hex.distance(cell, BASE)
+        // Two safe mines by the base, two more on this side, the rest across the river.
+        let wanted = match placed.len() {
+            0 | 1 => away >= 3 && away <= 4,
+            2 | 3 => away >= 5 && away <= 9,
+            _ => away >= 11 && away <= 20,
+        }
+        let open = (tiles[cell] == .Plain || tiles[cell] == .Hill) && !(town && alvorada.hex.distance(cell, TOWN) <= 3)
+        let gap = if tries < 2000 { 4u64 } else { 2u64 }
+        let crowded = false
+        for other in placed {
+            if alvorada.hex.distance(cell, other) < gap { crowded = true }
+        }
+        if wanted && open && !crowded && try_place(mut tiles, cell, .Mine) {
+            gold[cell] = if placed.len() < 2 { 80 } else { 120 }
+            placed.push(cell)
+        }
+    }
+}
+
+/// What the land of a battle is like. Hills and woods grow where noise passes their mark.
+@derive(Copy)
+pub struct Land {
+    pub hills: f64
+    pub woods: f64
+    pub river: bool
+    pub peaks: u64
+    /// A flat-topped hill in the middle, with a town on it.
+    pub town: bool = false
+    /// A wall of peaks from top to bottom, with three passes.
+    pub ridge: bool = false
+}
+
+pub const ISLAND: Land = Land { hills: 0.64, woods: 0.6, river: true, peaks: 11 }
+/// The plain of Gaugamela, which Darius had levelled for his chariots: a few rises, a few groves.
+pub const LEVEL: Land = Land { hills: 0.79, woods: 0.71, river: false, peaks: 3 }
+
+/// Alesia: the town on its hill, woods and rises all around, and room to dig in.
+pub const SIEGE: Land = Land { hills: 0.74, woods: 0.63, river: false, peaks: 3, town: true }
+/// Yehuling, the Wild Fox Ridge: grassland, and a mountain wall that is only crossed by its passes.
+pub const RIDGE: Land = Land { hills: 0.76, woods: 0.7, river: false, peaks: 2, ridge: true }
+/// The middle of the town.
+pub const TOWN: u64 = 190
+
+/// The cell on the other side of the middle, half a turn around.
+pub fn mirror(cell: u64) -> u64 {
+    let r = alvorada.hex.row(cell)
+    let c = alvorada.hex.col(cell) + r % 2
+    // The last cell of an odd row has no twin; it is never part of an arena.
+    if c > 24 { return cell }
+    alvorada.hex.at(24 - c, alvorada.hex.HEIGHT - 1 - r)
+}
+
+/// The land of a duel: one half of a battlefield, and the same half turned around.
+pub fn arena(seed: u64, land: Land) -> Map {
+    for again in 0..40u64 {
+        let m = halves(seed + again * 7919, land)
+        if connected(m.tiles) { return m }
+    }
+    halves(seed, Land { hills: 2.0, woods: land.woods, river: false, peaks: 0 })
+}
+
+/// The two cells of the Gate of the Dead, each the other's twin.
+pub fn is_gate(cell: u64) -> bool { cell == alvorada.hex.at(11, 7) || cell == alvorada.hex.at(12, 7) }
+
+priv fn halves(seed: u64, land: Land) -> Map {
+    let m = shape(seed, Land { hills: land.hills, woods: land.woods, river: false, peaks: land.peaks / 2 })
+    for r in 0..alvorada.hex.HEIGHT {
+        for c in 0..alvorada.hex.WIDTH {
+            let x = 2 * c + r % 2
+            let cell = alvorada.hex.at(c, r)
+            if x > 48 { m.tiles[cell] = .Void }
+            if x < 24 || x == 24 && r < 7 {
+                let twin = mirror(cell)
+                m.tiles[twin] = m.tiles[cell]
+                m.lift[twin] = m.lift[cell]
+                m.gold[twin] = m.gold[cell]
+            }
+        }
+    }
+    if land.river || land.ridge { split(mut m, seed, if land.river { .Water } else { .Peak }, if land.river { .Bridge } else { .Plain }) }
+    for x in 10..14u64 {
+        let spot = alvorada.hex.at(x, 7)
+        m.tiles[spot] = .Plain
+        m.gold[spot] = 0
+    }
+    m
+}
+
+/// A river or ridge down the middle, crossed at the centre and once on each side.
+priv fn split(mut m: Map, seed: u64, wall: Terrain, pass: Terrain) {
+    let rng = std.rand.seeded(seed * 31 + 5)
+    let gap = 2 + rng.below(2)
+    let c: u64 = 12
+    for up in 0..7u64 {
+        let r = 6 - up
+        let cell = alvorada.hex.at(c, r)
+        let sides: Vec<u64> = [cell, cell - 1, cell + 1]
+        for i in 0..3u64 {
+            let open = r == gap
+            if i == 0 || open {
+                for spot in [sides[i], mirror(sides[i])] {
+                    m.tiles[spot] = if i > 0 { .Plain } else if open { pass } else { wall }
+                    m.gold[spot] = 0
+                }
+            }
+        }
+        let right = rng.below(2) == 1
+        if r % 2 == 0 && (!right || c > 13) && c > 10 { c -= 1 }
+        if r % 2 == 1 && (right || c < 11) && c < 14 { c += 1 }
+    }
+}
+
+pub fn shape(seed: u64, land: Land) -> Map {
+    let rng = std.rand.seeded(seed)
+    let woods = rng.next()
+    let hills = rng.next()
+    let tiles = Vec.filled<Terrain>(alvorada.hex.COUNT, .Void)
+    let lift = Vec.filled<u8>(alvorada.hex.COUNT, 0)
+    let gold = Vec.filled<u8>(alvorada.hex.COUNT, 0)
+    for r in 0..alvorada.hex.HEIGHT {
+        let ragged = rng.below(2)
+        for c in 0..alvorada.hex.WIDTH {
+            let cell = alvorada.hex.at(c, r)
+            if on_board(cell, ragged) {
+                let x = c.to_f64() + (r % 2).to_f64() * 0.5
+                let y = r.to_f64()
+                let high = noise(hills, x / 3.2, y / 3.2)
+                let wood = noise(woods, x / 2.6, y / 2.6)
+                lift[cell] = (high * 200.0).to_u64().to_u8()
+                tiles[cell] = if high > land.hills { .Hill } else if wood > land.woods { .Forest } else { .Plain }
+            }
+        }
+    }
+    if land.river { carve_river(mut tiles, mut rng) }
+    if land.ridge { raise_ridge(mut tiles, mut rng) }
+    for cell in 0..alvorada.hex.COUNT {
+        if tiles[cell] != .Void && alvorada.hex.distance(cell, BASE) <= 2 { tiles[cell] = .Plain }
+    }
+    tiles[BASE] = .Base
+    if land.town {
+        for cell in 0..alvorada.hex.COUNT { if tiles[cell] != .Void && alvorada.hex.distance(cell, TOWN) <= 3 { tiles[cell] = .Hill } }
+    }
+    // On bare land, one grove near the hall so that there is always wood.
+    if !land.river {
+        let grove = alvorada.hex.at(alvorada.hex.col(BASE) + 1, alvorada.hex.row(BASE) - 4)
+        for cell in 0..alvorada.hex.COUNT {
+            if alvorada.hex.distance(cell, grove) <= 1 && tiles[cell] != .Void { tiles[cell] = .Forest }
+        }
+    }
+    place_mines(mut tiles, mut gold, mut rng, land.town)
+    for cell in 0..alvorada.hex.COUNT {
+        if tiles[cell] == .Forest { gold[cell] = WOOD }
+    }
+    let peaks: u64 = 0
+    for _ in 0..200u64 {
+        let cell = rng.below(alvorada.hex.COUNT)
+        if peaks < land.peaks && tiles[cell] == .Hill && !(land.town && alvorada.hex.distance(cell, TOWN) <= 4) && try_place(mut tiles, cell, .Peak) { peaks += 1 }
+    }
+    Map { tiles, lift, gold }
+}
+
+test "a seed always gives the same map" {
+    assert shape(42, ISLAND).tiles == shape(42, ISLAND).tiles
+    assert shape(42, ISLAND).tiles != shape(43, ISLAND).tiles
+}
+
+test "every map is playable" (seed: u64) {
+    let m = shape(seed, ISLAND)
+    assert m.tiles[BASE] == .Base
+    assert connected(m.tiles)
+    let mines: u64 = 0
+    let bridges: u64 = 0
+    for t in m.tiles {
+        if t == .Mine { mines += 1 }
+        if t == .Bridge { bridges += 1 }
+    }
+    assert mines == MINES
+    assert bridges == 3
+}
+
+test "zombies can walk from the east edge to the base" (seed: u64) {
+    let m = shape(seed, ISLAND)
+    let toll = reach(m.tiles, BASE, FAR - 1)
+    let starts: u64 = 0
+    for cell in 0..alvorada.hex.COUNT {
+        if alvorada.hex.col(cell) >= 20 && cost(m.tiles[cell]) is .Some(_) {
+            starts += 1
+            assert toll[cell] != FAR
+        }
+    }
+    assert starts >= 22
+}
+
+test "the plain of Gaugamela is open and playable" (seed: u64) {
+    let m = shape(seed, LEVEL)
+    assert connected(m.tiles)
+    let open: u64 = 0
+    let near_wood: u64 = 0
+    for cell in 0..alvorada.hex.COUNT {
+        assert m.tiles[cell] != .Water && m.tiles[cell] != .Bridge
+        if m.tiles[cell] == .Plain { open += 1 }
+        if m.tiles[cell] == .Forest && alvorada.hex.distance(cell, BASE) <= 6 { near_wood += 1 }
+    }
+    assert open > 170 && near_wood >= 3
+}
+
+test "Alesia stands on its hill, with the plain around it" (seed: u64) {
+    let m = shape(seed, SIEGE)
+    assert connected(m.tiles)
+    let mines: u64 = 0
+    let near_wood: u64 = 0
+    for cell in 0..alvorada.hex.COUNT {
+        if m.tiles[cell] == .Mine { mines += 1 }
+        if m.tiles[cell] == .Forest && alvorada.hex.distance(cell, BASE) <= 6 { near_wood += 1 }
+        if alvorada.hex.distance(cell, TOWN) <= 3 { assert m.tiles[cell] == .Hill }
+    }
+    assert mines == MINES && near_wood >= 3
+}
+
+test "Yehuling is crossed only by its passes" (seed: u64) {
+    let m = shape(seed, RIDGE)
+    assert connected(m.tiles)
+    let mines: u64 = 0
+    let near_wood: u64 = 0
+    let passes: u64 = 0
+    for r in 0..alvorada.hex.HEIGHT {
+        let wall = false
+        for c in 9..17u64 { if m.tiles[alvorada.hex.at(c, r)] == .Peak { wall = true } }
+        if !wall { passes += 1 }
+    }
+    for cell in 0..alvorada.hex.COUNT {
+        if m.tiles[cell] == .Mine { mines += 1 }
+        if m.tiles[cell] == .Forest && alvorada.hex.distance(cell, BASE) <= 6 { near_wood += 1 }
+    }
+    assert mines == MINES && near_wood >= 3 && passes >= 3 && passes <= 4
+}
+
+test "an arena is fair and playable" (seed: u64) {
+    for land in [ISLAND, LEVEL, SIEGE, RIDGE] {
+        let m = arena(seed % 1000000, land)
+        assert connected(m.tiles)
+        assert m.tiles[BASE] == .Base && m.tiles[mirror(BASE)] == .Base && alvorada.hex.distance(BASE, mirror(BASE)) == 19
+        let mines: u64 = 0
+        for cell in 0..alvorada.hex.COUNT {
+            if m.tiles[cell] == .Void { continue }
+            assert mirror(mirror(cell)) == cell
+            assert m.tiles[mirror(cell)] == m.tiles[cell] && m.gold[mirror(cell)] == m.gold[cell]
+            assert alvorada.hex.distance(cell, BASE) == alvorada.hex.distance(mirror(cell), mirror(BASE))
+            if m.tiles[cell] == .Mine { mines += 1 }
+        }
+        assert mines >= 6
+    }
+}
+
+test "climbing takes a whole turn, walking on top does not" {
+    let tiles = Vec.filled<Terrain>(alvorada.hex.COUNT, .Plain)
+    let none = Vec.filled<u64>(alvorada.hex.COUNT, 0)
+    let from = alvorada.hex.at(5, 5)
+    for i in 1..4u64 { tiles[from + i] = .Hill }
+    let up = one_turn(tiles, from, 4, none)
+    assert up[from + 1] == 4 && up[from + 2] == FAR
+    // Not beside it at the start of the turn: no climb.
+    assert one_turn(tiles, from - 1, 4, none)[from + 1] == FAR
+    let top = one_turn(tiles, from + 1, 4, none)
+    assert top[from + 3] == 2 && top[from + 4] == 3
+    assert way_to(tiles, from + 1, none)[from] == CLIMB && way_to(tiles, from, none)[from + 1] == 1
+}
+
+test "forest slows movement" {
+    let tiles = Vec.filled<Terrain>(alvorada.hex.COUNT, .Plain)
+    let from = alvorada.hex.at(5, 5)
+    tiles[from + 1] = .Forest
+    tiles[from - 1] = .Water
+    let r = reach(tiles, from, 2)
+    assert r[from] == 0 && r[from + 1] == 2 && r[from - 1] == FAR
+    assert r[from + 3] == FAR
+}

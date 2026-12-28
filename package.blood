@@ -1,0 +1,10 @@
+/// Última Alvorada: every game rule lives here; `web/` only draws and takes input.
+Package {
+    name: "alvorada"
+    version: "0.1.0"
+    src: "src"
+    entry: "alvorada.wasm.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["ua_*"] }
+}
