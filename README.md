@@ -1,37 +1,34 @@
 # Última Alvorada
 
-Jogo de estratégia por turnos em 3D, no navegador. As grandes batalhas da história, na noite em que os mortos se levantaram: resista por 5 dias e 5 noites com Alexandre, Júlio César, Gêngis Khan ou o Comandante.
+Jogo de estratégia por turnos em 3D que roda no navegador. Você tem 5 dias para segurar a base contra hordas de mortos, sozinho, em dupla ou em duelo online.
 
-- **Sozinho**, **a dois na mesma base** ou em **duelo**, no mesmo computador ou pela internet.
-- Sem sorte: o jogo mostra quem será atacado, e com quanto dano, antes de você encerrar o turno.
-- Modelos, sons e vozes são feitos por código.
+É um projeto de estudo. Eu queria ver na prática se LLMs se dão melhor escrevendo em [Blood](https://github.com/anomalyco/blood), uma linguagem nova, com compilador rígido. As regras do jogo são em Blood, compiladas para WebAssembly. A tela é JavaScript com three.js, e o online roda em Cloudflare Workers. O código foi escrito pelo Claude, e eu dirigi e testei.
 
-## Como é feito
+## O que foi bom
 
-| Pasta | O que tem |
-|---|---|
-| `src/` | Todas as regras, em [Blood](https://github.com/anomalyco/blood), compiladas para WebAssembly |
-| `web/` | A tela: JavaScript e three.js. Desenha e toca o que as regras respondem |
-| `online/` | O serviço que guarda as partidas e repassa as ordens, em Cloudflare Workers |
+- O compilador pega o que LLM costuma esquecer. Ao criar uma batalha nova, ele aponta os `match` que ficaram sem tratar.
+- As mensagens de erro dizem como corrigir, então o modelo se acerta sozinho.
+- Função que só lê não consegue alterar a partida. A previsão de ataques usa a mesma regra do turno real, sem risco de estragar nada.
+- Os testes ficam junto do código. São 81, só das regras.
+- Todas as regras viraram um wasm de 42 KB (gzip).
 
-As regras dão sempre o mesmo resultado para as mesmas ordens. Por isso o modo online só envia as ordens, e cada navegador refaz a partida.
+## O que foi ruim
+
+- A linguagem é pré-alpha e pode mudar a qualquer momento.
+- O modelo não conhece Blood de cor. Precisou ler a documentação e às vezes escrevia sintaxe de outra linguagem.
+- Erro de lógica passa. O compilador não sabe se o zumbi escolheu o alvo errado, isso só apareceu em teste e jogando.
+- Entre Blood e JavaScript os dados passam como bytes, com o formato escrito à mão nos dois lados. Ninguém confere se batem.
+
+## Conclusão
+
+Ajudou, principalmente quando o projeto cresceu. Mas foi um projeto só, e não fiz o mesmo jogo em outra linguagem para comparar. Rust, por exemplo, também pega boa parte desses erros.
 
 ## Rodar
 
-Precisa do Blood (feito com a versão 0.0.25), do Clang 16 ou mais novo e do Python 3.
+Precisa do Blood 0.0.25, Clang 16+ e Python 3. O online também precisa do Node 22.19+.
 
-```sh
-./play.sh          # http://localhost:8080
-blood test         # testes das regras
-```
+    ./play.sh          # http://localhost:8080
+    ./play-online.sh   # http://localhost:8787, com o modo online
+    blood test         # testes das regras
 
-Para o modo online, precisa também do Node.js 22.19 ou mais novo:
-
-```sh
-./play-online.sh   # http://localhost:8787, só neste computador
-./publish.sh       # publica na sua conta da Cloudflare
-```
-
-## Créditos
-
-[three.js](https://threejs.org) (licença MIT) e a fonte Alegreya Sans (licença OFL). As licenças estão em `web/vendor/` e `web/fonts/`.
+three.js é MIT e a fonte Alegreya Sans é OFL.
