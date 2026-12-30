@@ -750,6 +750,30 @@ test "whoever holds the gate sends the dead to the other" {
     assert gate_holder(g) == 2
 }
 
+test "the dead spare whoever holds the gate, and only them" {
+    let g = start_match(9, false, .Alesia, .Duel, .Alesia, .Yehuling)
+    let log: Vec<Event> = []
+    assert end_turn(mut g, mut log) && end_turn(mut g, mut log)
+    g.units[2].cell = alvorada.hex.at(11, 7)
+    let me = g.units[2].id
+    for n in [alvorada.hex.at(10, 7), alvorada.hex.at(13, 7)] {
+        g.map.tiles[n] = .Plain
+        if index_at(g, n) is .None { let _ = add_unit(mut g, .Zombie, n) }
+    }
+    let spared = g.clone()
+    world_turn(mut spared, mut log)
+    let .Some(i) = index_of(spared, me) else { assert false; return }
+    assert spared.units[i].hp == g.units[2].hp
+    // With the rival on it too, nobody is safe.
+    g.units[6].cell = alvorada.hex.at(12, 7)
+    let before = g.units[2].hp + g.units[6].hp
+    let rival = g.units[6].id
+    world_turn(mut g, mut log)
+    let after: u64 = 0
+    for u in g.units { if u.id == me || u.id == rival { after += u.hp } }
+    assert after < before
+}
+
 test "in a duel the dead rise in pairs and go for the closer hall" {
     let g = start_match(9, false, .Alesia, .Duel, .Alesia, .Yehuling)
     let log: Vec<Event> = []

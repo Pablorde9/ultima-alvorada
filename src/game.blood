@@ -1162,8 +1162,11 @@ priv fn work(mut g: Game, id: u64, mut log: Vec<Event>) {
 priv fn find_prey(g: Game, u: Unit, walked: Vec<u64>, buildings: bool) -> Option<(u64, u64)> {
     let prey: Option<(u64, u64)> = .None
     let weakest = alvorada.map.FAR
+    // The dead leave whoever holds the gate alone.
+    let spared = if undead(u.kind) { gate_holder(g) } else { 2u8 }
     for foe in g.units {
-        if hostile(g, foe, u) && building(foe.kind) == buildings && foe.hp < weakest {
+        let fair = undead(foe.kind) || foe.owner != spared
+        if fair && hostile(g, foe, u) && building(foe.kind) == buildings && foe.hp < weakest {
             if beside(g, walked, u, foe.cell, true) is .Some(at) {
                 weakest = foe.hp
                 prey = .Some((foe.id, at))

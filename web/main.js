@@ -257,7 +257,7 @@ async function start() {
     } else {
       const cell = hovered >= 0 && game.map.tiles[hovered] !== T.VOID ? hovered : game.base, t = game.map.tiles[cell];
       picture = pictures.tiles[t]; [name, text] = TILE[t]; const whose = game.camps[hallOf(cell)]; if (t === T.BASE) { name = BATTLES[whose.host].base; if (game.mode === MODE.DUEL) text = hallOf(cell) === viewer ? 'Se ela cair, você perde. Seus feridos ao lado recuperam 2 de vida por turno.' : 'Derrube-a para vencer o duelo.'; picture = album(whose.host).tiles[t]; }
-      if (game.mode === MODE.DUEL && GATE.includes(cell)) { name = 'Portal dos Mortos'; text = 'Quem tiver gente aqui, sozinho, manda todos os mortos contra a base do outro.'; }
+      if (game.mode === MODE.DUEL && GATE.includes(cell)) { name = 'Portal dos Mortos'; text = 'Quem tiver gente aqui, sozinho, manda todos os mortos contra o outro, e eles não atacam os seus.'; }
       if (t === T.MINE) { const left = game.map.gold[cell]; text = left ? '' : 'Esgotada'; if (left) numbers.push(['gold', left, 'Ouro restante']); }
       if (t === T.FOREST) numbers.push(['wood', game.map.gold[cell], 'Madeira restante']);
       if (t === T.BASE) { name += ` ${['I', 'II', 'III'][whose.level - 1]}`; meter($('life'), hp[hallOf(cell)], whose.hallMax, 'stone'); }
@@ -631,7 +631,7 @@ async function start() {
   const powersOf = (b) => b.powers.map((p) => `<li>${icon(`p${p}`)}<span><b>${POWERS[p][0]}.</b> ${POWERS[p][1]}.</span></li>`).join('');
   const RULES = {
     [MODE.COOP]: ['Juntos', 'Uma base, dois exércitos. Cada um tem seu comandante, seu ouro e sua madeira, e joga na sua vez. A sede, a visão e a derrota são dos dois. As hordas são maiores.'],
-    [MODE.DUEL]: ['Duelo', 'Duas bases em um campo espelhado, e os mortos contra todos. Vence quem derrubar a base do outro.\nNo meio fica o Portal dos Mortos: quem tiver gente nele, sozinho, manda todos eles contra o rival.\nCada um só vê o que seu exército vê.'],
+    [MODE.DUEL]: ['Duelo', 'Duas bases em um campo espelhado, e os mortos contra todos. Vence quem derrubar a base do outro.\nNo meio fica o Portal dos Mortos: quem tiver gente nele, sozinho, manda todos eles contra o rival e não é atacado por eles.\nCada um só vê o que seu exército vê.'],
   };
   const HOW = { [MODE.COOP]: 'Os dois jogam neste computador, um de cada vez.', [MODE.DUEL]: 'Os dois jogam neste computador. Na troca de turno a tela se cobre, para ninguém espiar.' };
   /// Whether the other player is in another place.
