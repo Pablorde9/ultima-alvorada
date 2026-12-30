@@ -2,6 +2,16 @@
 
 Jogo de estratégia por turnos em 3D que roda no navegador. Você tem 5 dias para segurar a base contra hordas de mortos, sozinho, em dupla ou em duelo online.
 
+**[Jogar no navegador](https://ultima-alvorada.ultima-alvorada-online.workers.dev)** (não precisa instalar nada nem criar conta)
+
+![Orléans de dia, com a base à esquerda e a névoa à direita](docs/dia.jpg)
+
+| Alésia à noite | Escolha do comandante |
+| --- | --- |
+| ![Alésia à noite, com a base iluminada e mortos em volta](docs/noite.jpg) | ![Menu com os cinco comandantes](docs/menu.jpg) |
+
+São cinco batalhas, cada uma com seu comandante: Joana d'Arc, Boudica, Alexandre, Júlio César e Gêngis Khan. Não tem sorte no jogo: antes de encerrar o turno, você vê quem cada morto vai atacar.
+
 É um projeto de estudo. Eu queria ver na prática se LLMs se dão melhor escrevendo em [Blood](https://github.com/anomalyco/blood), uma linguagem nova, com compilador rígido. As regras do jogo são em Blood, compiladas para WebAssembly. A tela é JavaScript com three.js, e o online roda em Cloudflare Workers. O código foi escrito pelo Claude, e eu dirigi e testei.
 
 ## O que foi bom
@@ -31,4 +41,6 @@ Precisa do Blood 0.0.25, Clang 16+ e Python 3. O online também precisa do Node 
     ./play-online.sh   # http://localhost:8787, com o modo online
     blood test         # testes das regras
 
-three.js é MIT e a fonte Alegreya Sans é OFL.
+## Licença
+
+O código é [MIT](LICENSE). three.js também é MIT, e a fonte Alegreya Sans é OFL.
