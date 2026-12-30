@@ -32,6 +32,7 @@ export const BATTLES = [
   {
     key: 'orleans', wind: 'leaves', rain: 'Começa a chover sobre o Loire', lastNight: 'A última noite do cerco\nAlguma coisa se mexe no fundo do rio', her: true, leader: KIND.JOAN, foe: KIND.GLASDALE, title: 'Joana d’Arc', place: 'Orléans', when: '7 de maio de 1429', style: 'Proteção',
     story: 'Os ingleses cercavam Orléans havia meses. Joana, com uns 17 anos, levou uma flechada acima do peito no ataque ao forte da ponte e voltou à luta no mesmo dia. O forte caiu.\nO capitão inglês, William Glasdale, despencou no Loire de armadura e se afogou, contou o capelão dela. Hoje o rio devolve o que levou.',
+    event: { name: 'Cheia do Loire', soon: 'O rio vai cobrir as pontes. Ninguém atravessa até anoitecer', now: 'O rio cobriu as pontes. Ninguém atravessa até anoitecer', story: 'O capelão de Joana contou que o rio subiu de repente quando ela chegou.' },
     relic: { name: 'Espada de Fierbois', the: 'a espada de Fierbois', what: 'Quem a carrega causa 3 a mais de dano nos mortos', story: 'Joana contou aos juízes que suas vozes disseram onde achar a espada: enterrada na igreja de Santa Catarina, enferrujada, com cinco cruzes.' },
     gift: 'O rio protege a cidade: segure as pontes. Feridos a até 2 casas de Joana recuperam 1 de vida por turno.',
     names: swap(NAMES, { [KIND.SWORD]: 'Homem de armas', [KIND.ZOMBIE]: 'Inglês caído', [KIND.RUNNER]: 'Pajem caído', [KIND.BRUTE]: 'Cavaleiro caído', [KIND.SPITTER]: 'Arqueiro inglês' }),
@@ -43,6 +44,7 @@ export const BATTLES = [
   {
     key: 'gaugamela', wind: 'dust', rain: 'Começa a chover na planície', lastNight: 'A lua escurece\nComo onze noites antes da batalha', omen: true, leader: KIND.ALEXANDER, foe: KIND.DARIUS, title: 'Alexandre, o Grande', place: 'Gaugamela', when: '1º de outubro de 331 a.C.', style: 'Ataque',
     story: 'Dario mandou aplainar o campo para seus carros de guerra e reuniu um exército muito maior. Alexandre abriu uma brecha na linha persa, cavalgou direto para o rei, e Dario fugiu.\nIsso a história conta. O que ela não conta é que, naquela noite, os mortos se levantaram.',
+    event: { name: 'Tempestade de poeira', soon: 'Todos vão enxergar 2 casas a menos, e quem atira perde 1 de alcance. Tochas continuam iluminando', now: 'Todos enxergam 2 casas a menos, e quem atira perde 1 de alcance. Tochas continuam iluminando', story: 'Dizem que a poeira daquela batalha era tanta que quase ninguém via o que acontecia.' },
     relic: { name: 'Carro de Dario', the: 'o carro de Dario', what: 'Quem o toma anda 3 casas a mais', story: 'Dario largou no campo o carro, a lança e o arco, e fugiu a cavalo.' },
     gift: 'Quem luta a até 2 casas de Alexandre causa 1 a mais de dano.',
     names: swap(NAMES, { [KIND.ZOMBIE]: 'Persa caído', [KIND.RUNNER]: 'Batedor caído', [KIND.SPITTER]: 'Arqueiro caído', [KIND.ARCHER]: 'Arqueiro cretense', [KIND.HEALER]: 'Médico', [KIND.WALL]: 'Paliçada', [KIND.TOWER]: 'Torre de catapulta', [KIND.BARRACKS]: 'Estábulo', [KIND.HOUSE]: 'Tenda' }),
@@ -54,6 +56,7 @@ export const BATTLES = [
   {
     key: 'alesia', wind: 'leaves', rain: 'Chove sobre as trincheiras', lastNight: 'A última noite do cerco\nEles vêm de dentro e de fora', leader: KIND.CAESAR, foe: KIND.VERCINGETORIX, title: 'Júlio César', place: 'Alésia', when: 'Setembro de 52 a.C.', style: 'Defesa e construção',
     story: 'César cercou Vercingetórix na colina de Alésia com quilômetros de muralha. Quando um exército enorme veio salvar os gauleses, ele ergueu outra muralha, virada para fora, e lutou entre as duas.\nRoma venceu. Mas ninguém enterrou os mortos daquela colina.',
+    event: { name: 'Exército de socorro', soon: 'Todos os mortos vão chegar pelas bordas de cima e de baixo do mapa, e nenhum pela colina', now: 'Todos os mortos chegam pelas bordas de cima e de baixo do mapa, e nenhum pela colina', story: 'Um exército gaulês veio de fora salvar Vercingetórix, e César lutou para os dois lados.' },
     relic: { name: 'Águia da legião', the: 'a águia da legião', what: 'Quem a carrega e os soldados a até 2 casas sofrem 1 a menos de dano', story: 'Cada legião tinha a sua. Perder a águia era a pior vergonha para um legionário.' },
     gift: 'Os mortos vêm da cidade e das bordas do mapa. Soldados e construções a até 2 casas de César sofrem 1 a menos de dano.',
     names: swap(NAMES, { [KIND.ZOMBIE]: 'Gaulês caído', [KIND.RUNNER]: 'Caçador caído', [KIND.BRUTE]: 'Campeão gaulês', [KIND.SPITTER]: 'Arqueiro gaulês', [KIND.ARCHER]: 'Arqueiro auxiliar', [KIND.HEALER]: 'Médico', [KIND.WALL]: 'Paliçada com estacas', [KIND.TOWER]: 'Torre de cerco', [KIND.BARRACKS]: 'Arsenal', [KIND.HOUSE]: 'Tenda' }),
@@ -65,6 +68,7 @@ export const BATTLES = [
   {
     key: 'yehuling', wind: 'dust', rain: 'A chuva desce da serra', lastNight: 'A última noite na serra\nTodo o exército Jin está de pé', leader: KIND.GENGHIS, foe: KIND.JIUJIN, title: 'Gêngis Khan', place: 'Yehuling', when: 'Serra da Raposa Selvagem, 1211', style: 'Movimento e emboscada',
     story: 'O império Jin juntou um exército enorme para fechar as passagens da serra. Os mongóis eram muito menos, e mesmo assim romperam a passagem chamada Boca do Texugo.\nDez anos depois, viajantes ainda contavam que o campo estava branco de ossos. Hoje os ossos se levantam.',
+    event: { name: 'Desmoronamento', soon: 'Pedras vão fechar para sempre a passagem marcada. Quem estiver nela segura a queda', now: 'A passagem marcada se fecha assim que não houver ninguém nela', story: '' },
     relic: { name: 'Paiza', the: 'a paiza', what: 'Quem a carrega e os seus a até 2 casas andam 2 casas a mais', story: 'Uma placa de metal que abria caminho: quem a mostrava falava em nome do soberano. Os Jin já usavam, e os mongóis adotaram.' },
     gift: 'Uma parede de montanhas, três passagens. Cavaleiros que partem de até 2 casas de Gêngis andam 2 casas a mais.',
     names: swap(NAMES, { [KIND.ZOMBIE]: 'Soldado Jin caído', [KIND.RUNNER]: 'Mensageiro caído', [KIND.BRUTE]: 'Pagode de ferro', [KIND.SPITTER]: 'Besteiro caído', [KIND.ARCHER]: 'Arqueiro a pé', [KIND.HEALER]: 'Xamã', [KIND.WALL]: 'Círculo de carroças', [KIND.TOWER]: 'Torre de vigia', [KIND.BARRACKS]: 'Curral', [KIND.HOUSE]: 'Ger' }),
@@ -76,6 +80,7 @@ export const BATTLES = [
   {
     key: 'camulodunum', wind: 'leaves', rain: 'A chuva cai sobre a mata', lastNight: 'A última noite da revolta\nTambores de Roma no escuro', her: true, leader: KIND.BOUDICA, foe: KIND.FACILIS, title: 'Boudica', place: 'Camuloduno', when: 'Britânia, 60 ou 61 d.C.', style: 'Fúria',
     story: 'Quando o rei dos icenos morreu, Roma tomou tudo. Açoitou a rainha, Boudica, e agrediu as filhas dela. Ela levantou as tribos e queimou Camuloduno, a colônia dos veteranos romanos. A Nona Legião veio ajudar e perdeu quase toda a infantaria.\nAlguém derrubou, talvez naqueles dias, a lápide do centurião Favônio Fácil. Ele levantou para reclamar.',
+    event: { name: 'Vento seco', soon: 'As florestas marcadas vão pegar fogo, e o fogo se espalha. Quem estiver nele sofre 3 de dano', now: 'O fogo passa de floresta em floresta até amanhecer. Quem estiver nele sofre 3 de dano', story: '' },
     relic: { name: 'Cabeça do imperador', the: 'a cabeça do imperador', what: 'Mortos a até 3 casas de quem a carrega esquecem o resto e vão atrás. Só o centurião não liga', story: 'Um menino achou esta cabeça de bronze num rio, em 1907. Talvez seja de Cláudio, e talvez os rebeldes a tenham arrancado de uma estátua.' },
     gift: 'Mata fechada, boa para emboscar e para queimar. Os feridos a até 2 casas de Boudica causam 1 a mais de dano.',
     names: swap(NAMES, { [KIND.ZOMBIE]: 'Legionário caído', [KIND.RUNNER]: 'Recruta caído', [KIND.BRUTE]: 'Veterano caído', [KIND.SPITTER]: 'Arqueiro caído', [KIND.ARCHER]: 'Caçador', [KIND.HEALER]: 'Druidesa', [KIND.WALL]: 'Paliçada', [KIND.TOWER]: 'Torre de vigia', [KIND.BARRACKS]: 'Cocheira', [KIND.HOUSE]: 'Casa redonda' }),

@@ -9,7 +9,11 @@ const UNITS: u64 = 1157
 const UNIT: u64 = 12
 /// After the units: what only matters when two play.
 const PAIR: u64 = 3077
-pub const SIZE: u64 = 3103
+/// Then the stranded, and a bit for each cell on fire.
+const FIELD: u64 = 3103
+pub const SIZE: u64 = 3152
+
+const BITS: [u8; 8] = [1, 2, 4, 8, 16, 32, 64, 128]
 
 const KINDS: [alvorada.game.Kind; 33] = [
     .Miner, .Sword, .Zombie, .Archer, .Knight, .Healer, .Runner, .Brute, .Spitter, .Wall, .Tower, .Barracks, .House, .Torch,
@@ -171,6 +175,9 @@ priv fn save(g: alvorada.game.Game, mut b: [u8]) {
     put(mut b, PAIR + 20, if g.relic == alvorada.game.NONE { 0 } else { g.relic + 1 })
     put(mut b, PAIR + 22, g.bearer)
     b[PAIR + 24] = g.found
+    put(mut b, FIELD, if g.stranded == alvorada.game.NONE { 0 } else { g.stranded + 1 })
+    for i in FIELD + 2..SIZE { b[i] = 0 }
+    for cell in g.fires { b[FIELD + 2 + cell / 8] += BITS[cell % 8] }
     let n = alvorada.hex.COUNT
     for i in 0..n {
         b[HEADER + i] = code(g.map.tiles[i])
@@ -250,6 +257,8 @@ priv fn load(b: [u8]) -> alvorada.game.Game {
         relic: if get(b, PAIR + 20) == 0 { alvorada.game.NONE } else { get(b, PAIR + 20) - 1 }
         bearer: get(b, PAIR + 22)
         found: b[PAIR + 24]
+        stranded: if get(b, FIELD) == 0 { alvorada.game.NONE } else { get(b, FIELD) - 1 }
+        fires: [cell for cell in 0..n if b[FIELD + 2 + cell / 8] / BITS[cell % 8] % 2 == 1]
         host: battle(b[PAIR + 3])
         base: get(b, PAIR + 4)
         idle: alvorada.game.Camp {
@@ -284,6 +293,9 @@ priv fn write_log(log: Vec<alvorada.game.Event>, mut out: [u8]) -> u32 {
             .Pass { player } => (12, 0, 0, player),
             .Take { unit, cell } => (13, 0, unit, cell),
             .Drop { unit, cell } => (14, 0, unit, cell),
+            .Scorch { unit, amount } => (15, amount, unit, 0),
+            .Rescue { unit, cell } => (16, 0, unit, cell),
+            .Lost { cell } => (17, 0, 0, cell),
         }
         let at = 8 * i
         out[at] = what
@@ -371,6 +383,16 @@ pub fn spots(state: [u8], k: u32, mut out: [u8]) {
 pub fn seen(state: [u8], player: u32, mut out: [u8]) {
     let clear = alvorada.game.seen_by(load(state), player.to_u8())
     for i in 0..alvorada.hex.COUNT { out[i] = if clear[i] { 1 } else { 0 } }
+}
+
+/// What the event of the battle does to each cell (1 soon, 2 now), then its stage and its day.
+@export("ua_omens")
+pub fn omens(state: [u8], mut out: [u8]) {
+    let g = load(state)
+    let marks = alvorada.game.omens(g)
+    for i in 0..alvorada.hex.COUNT { out[i] = marks[i] }
+    out[alvorada.hex.COUNT] = alvorada.game.event_stage(g).to_u8()
+    out[alvorada.hex.COUNT + 1] = alvorada.game.event_day(g).to_u8()
 }
 
 /// Marks with 1 the cells the leader can charge now.
@@ -473,6 +495,7 @@ pub fn root(run: u32) -> u32 {
     spots(state, 0, mut out)
     seen(state, 0, mut out)
     targets(state, mut out)
+    omens(state, mut out)
     let n = send(mut state, 1, 0, mut out) + place(mut state, 0, 0, mut out) + upgrade(mut state, mut out) + cast(mut state, 0, mut out) + charge(mut state, 0, mut out) + order(mut state, 1, mut out) + assign(mut state, 1, 0, mut out) + end_turn(mut state, mut out)
     forecast(state, mut out) + info() + horde(2, 0) + (if n > 0 { 1 } else { 0 })
 }

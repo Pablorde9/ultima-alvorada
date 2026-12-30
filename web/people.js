@@ -27,13 +27,13 @@ const QUIRKS = [
 const day = (turn) => Math.floor((turn - 1) / 6) + 1;
 
 export function createPeople() {
-  let book = { key: '', names: {}, fallen: [] }, seed = 1;
+  let book = { key: '', names: {}, fallen: [], story: {} }, seed = 1;
   const pick = (list, taken, n) => { for (let i = 0; i < list.length; i++) { const x = list[(n + i) % list.length]; if (!taken.has(x)) return x; } return `${list[n % list.length]}, o Jovem`; };
   return {
     /// Opens the book of a match; `fresh` starts a new one.
     open(game, fresh) {
-      const key = `${game.seed}-${game.battle}-${game.easy}${game.mode ? `-${game.mode}-${game.camps.map((c) => c.host).join('')}` : ''}`; seed = game.seed; book = { key, names: {}, fallen: [] };
-      if (!fresh) try { const kept = JSON.parse(localStorage.getItem(KEEP)); if (kept?.key === key && kept.names && Array.isArray(kept.fallen)) book = kept; } catch { /* they will introduce themselves again */ }
+      const key = `${game.seed}-${game.battle}-${game.easy}${game.mode ? `-${game.mode}-${game.camps.map((c) => c.host).join('')}` : ''}`; seed = game.seed; book = { key, names: {}, fallen: [], story: {} };
+      if (!fresh) try { const kept = JSON.parse(localStorage.getItem(KEEP)); if (kept?.key === key && kept.names && Array.isArray(kept.fallen)) book = { story: {}, ...kept }; } catch { /* they will introduce themselves again */ }
     },
     save() { try { localStorage.setItem(KEEP, JSON.stringify(book)); } catch { /* remembered until the page closes */ } },
     /// The person behind a unit; the same one for the whole match.
@@ -47,5 +47,9 @@ export function createPeople() {
     kill(u) { this.who(u).kills++; },
     fall(u, cell, turn, rank) { const p = this.who(u); book.fallen.push({ ...p, kind: u.kind, host: u.host, owner: u.owner, cell, day: day(turn), night: (turn - 1) % 6 > 3, rank }); return p; },
     get fallen() { return book.fallen; },
+    /// What happened so far, for the summary at the end; written by `record` in main.js.
+    get story() { return book.story; },
+    /// Everyone met in this match, by number.
+    get met() { return book.names; },
   };
 }

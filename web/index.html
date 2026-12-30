@@ -34,6 +34,8 @@
   <symbol id="i-u11" viewBox="0 0 24 24"><path fill="currentColor" d="M5 2h2v1.500h12L16 7l3 3.500H7V22H5z"/><path fill="currentColor" d="M9 14l5.5-2.500L20 14v8H9z"/></symbol>
   <symbol id="i-better" viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.500l6 6h-3.700v4H9.700v-4H6zM4 13h3.500v2.200h2.700V13h3.600v2.200h2.700V13H20v9.500H4z"/></symbol>
   <symbol id="i-relic" viewBox="0 0 24 24"><path fill="currentColor" d="M7 3h10l5 6-10 12.500L2 9z"/><path fill="none" stroke="#17222b" stroke-width="1.500" d="M2.500 9h19M8.500 9L12 20M15.500 9L12 20M8.500 9L12 3.500 15.500 9"/></symbol>
+  <symbol id="i-omen" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 2l11 19.500H1zM10.700 9l.5 6.500h1.600l.5-6.500zM12 16.800a1.300 1.300 0 1 0 0 2.600 1.300 1.300 0 0 0 0-2.600z"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><path fill="currentColor" d="M12.500 1c.5 3.500 5 5 5 9.500 0 3-2.300 5-5.500 5s-5.500-2-5.500-5C6.500 7.500 9 7 9.500 4c1.200.8 1.800 1.800 2 3 .8-1.500 1.200-3.500 1-6zM3.500 16l17 4.500-.6 2.300-17-4.500zM20.500 16l.6 2.300-17 4.500-.6-2.300z"/></symbol>
   <symbol id="i-rank" viewBox="0 0 24 24"><path fill="currentColor" d="M12 4l9 7v5l-9-7-9 7v-5zm0 7l9 7v4.500l-9-7-9 7V18z"/></symbol>
   <symbol id="i-sunrise" viewBox="0 0 24 24"><path fill="currentColor" d="M5.5 16a6.5 6.5 0 0 1 13 0z"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M2 20h20M12 2.500v4M3.5 8.500l2.5 2M20.5 8.500l-2.5 2"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 1.800v2.400M12 19.800v2.400M1.8 12h2.400M19.8 12h2.400M4.8 4.800l1.7 1.700M17.5 17.500l1.7 1.700M4.8 19.200l1.7-1.700M17.5 6.500l1.7-1.7"/></symbol>
@@ -86,6 +88,7 @@
   <p id="hint" aria-live="polite"></p>
   <div id="tip" class="iron" role="tooltip" hidden></div>
   <aside id="lesson" class="iron" aria-live="polite" hidden><small></small><h2></h2><p></p><div><button class="skip">Pular tutorial</button><button class="next">Continuar</button></div></aside>
+  <div id="news" aria-live="polite"></div>
   <div id="who" hidden></div><button id="skip" class="iron" hidden>Pular para o meu turno</button>
   <div id="wire" hidden><p><span id="line" aria-live="polite"></span><button id="shout">Gritar</button></p><div id="shouts" class="iron" hidden></div><p id="heard" aria-live="polite" hidden></p></div>
   <footer>
@@ -113,7 +116,7 @@
   <div>
     <h1>Última Alvorada</h1>
     <p id="story"></p>
-    <dl id="result" hidden></dl><div id="roll" hidden></div>
+    <dl id="result" hidden></dl><div id="deeds" hidden></div><div id="roll" hidden></div>
     <div id="choices"><button id="resume" hidden>Continuar partida</button><button id="back" hidden>Voltar à partida online</button><button id="new" aria-expanded="false">Novo jogo</button><button id="teach">Tutorial</button><button id="learn" aria-expanded="false">Como jogar</button><button id="setup" aria-expanded="false">Configurações</button></div>
   </div>
   <article id="help" class="iron" hidden></article>

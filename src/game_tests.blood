@@ -666,6 +666,8 @@ priv fn bot_turn(mut g: Game, fights: bool) {
             for foe in g.units { if boss(foe.kind) && o.choice[foe.cell] == .Attack { goal = foe.cell } }
             // By day, while it is quiet, the first soldier goes for the relic, once someone has seen it.
             if goal == NONE && soldiers == 0 && !leader(u.kind) && g.relic != NONE && g.found / (g.now + 1) % 2 == 1 && !is_night(g.turn) { goal = g.relic }
+            // The second goes for whoever is asking for help, which everyone can see.
+            if goal == NONE && soldiers == 1 && !leader(u.kind) && g.stranded != NONE { goal = g.stranded }
             if goal == NONE && (g.mode != .Duel || !marches(g)) && alvorada.hex.distance(u.cell, g.base) > 3 { goal = g.base }
             // Four of them take the gate; with an army behind them, the rest go for the other hall.
             soldiers += 1
@@ -720,12 +722,12 @@ priv fn check_rules(g: Game) {
         assert alvorada.map.cost(g.map.tiles[u.cell]) is .Some(_)
         for b in 0..a { assert g.units[b].cell != u.cell }
     }
-    // Losing a house lowers the limit but sends nobody away.
+    // Losing a house lowers the limit but sends nobody away, and the rescued join even a full army.
     let chiefs: u64 = 0
     for u in g.units { if leader(u.kind) && mine(g, u) { chiefs += 1 } }
     // The relic lies somewhere or someone has it, never both.
     assert g.bearer == 0 || g.relic == NONE && index_of(g, g.bearer) is .Some(_)
-    assert chiefs <= 1 && army(g) <= BASE_ARMY + HOUSE_ROOM * MAX_HOUSES && g.hall <= hall_limit(g)
+    assert chiefs <= 1 && army(g) <= BASE_ARMY + HOUSE_ROOM * MAX_HOUSES + 4 && g.hall <= hall_limit(g)
 }
 
 priv fn play(seed: u64, easy: bool, fights: bool) -> Game { fight(start(seed, easy), fights) }
@@ -1073,6 +1075,172 @@ test "nobody starts a match knowing where the relic is" {
         for seed in 1..41u64 {
             assert start_at(seed, false, battle).found == 0
             assert start_match(seed, false, battle, .Duel, battle, battle).found == 0
+        }
+    }
+}
+
+/// The first turn of the day before the event of a match, and of the day itself.
+priv fn eve(g: Game) -> u64 { (event_day(g) - 2) * TURNS_A_DAY + 1 }
+priv fn day_of(g: Game) -> u64 { eve(g) + TURNS_A_DAY }
+
+test "every event is announced a day before, on the third day or the fourth" {
+    for battle in [Battle.Orleans, .Gaugamela, .Alesia, .Yehuling, .Camulodunum] {
+        for seed in 1..9u64 {
+            let g = start_at(seed, false, battle)
+            assert event_day(g) == 3 || event_day(g) == 4
+            g.turn = eve(g) - 1
+            assert event_stage(g) == 0
+            for mark in omens(g) { assert mark == 0 }
+            g.turn += 1
+            assert event_stage(g) == 1
+            g.turn = day_of(g)
+            assert event_stage(g) == 2
+            g.turn += TURNS_A_DAY
+            assert event_stage(g) == 3
+        }
+    }
+}
+
+test "the flood closes the bridges by day, to the living and the dead" {
+    let g = field([unit(1, .Sword, 9, 7), unit(2, .Zombie, 11, 7)])
+    let bridge = alvorada.hex.at(10, 7)
+    g.map.tiles[bridge] = .Bridge
+    g.turn = day_of(g)
+    let log: Vec<Event> = []
+    assert options(g, g.units[0]).choice[bridge] == .Nothing && omens(g)[bridge] == 2
+    assert !send(mut g, 1, bridge, mut log)
+    g.turn = day_of(g) - 1
+    assert options(g, g.units[0]).choice[bridge] == .Move && omens(g)[bridge] == 1
+    // The water goes down at night.
+    g.turn = day_of(g) + 4
+    assert options(g, g.units[0]).choice[bridge] == .Move && omens(g)[bridge] == 0
+    // Whoever the flood catches on a bridge can still get off it.
+    g.turn = day_of(g)
+    g.units[0].cell = bridge
+    assert send(mut g, 1, alvorada.hex.at(8, 7), mut log)
+}
+
+test "dust shortens sight and shots at Gaugamela" {
+    let g = relic_field(.Gaugamela, [unit(1, .Archer, 10, 7), unit(2, .Phalanx, 10, 9)], 0, 0)
+    let clear = 0u64
+    let dim = 0u64
+    for s in seen_by(g, 0) { if s { clear += 1 } }
+    let reach = range_from(g, .Archer, g.units[0].cell)
+    let pikes = range_from(g, .Phalanx, g.units[1].cell)
+    g.turn = day_of(g)
+    for s in seen_by(g, 0) { if s { dim += 1 } }
+    assert dim < clear
+    assert range_from(g, .Archer, g.units[0].cell) + GUST == reach
+    // A pike is a pike in any weather.
+    assert range_from(g, .Phalanx, g.units[1].cell) == pikes
+}
+
+test "the army of relief comes down the edges of Alesia" {
+    for seed in 1..9u64 {
+        let g = start_at(seed, false, .Alesia)
+        g.turn = day_of(g) - 1
+        let born: u64 = 0
+        for _ in 0..TURNS_A_DAY {
+            let log: Vec<Event> = []
+            g.hall = HALL_HP
+            assert end_turn(mut g, mut log)
+            for e in log {
+                if e is .Spawn { unit, cell } {
+                    let .Some(i) = index_of(g, unit) else { continue }
+                    let r = alvorada.hex.row(cell)
+                    if undead(g.units[i].kind) && r > 1 && r + 2 < alvorada.hex.HEIGHT { born += 1 }
+                }
+            }
+        }
+        // Only the forsaken may rise anywhere else, and there are none on this day.
+        assert born == 0
+    }
+}
+
+test "rocks close one pass of Yehuling for good, once nobody stands in it" {
+    for seed in 1..41u64 {
+        let g = start_at(seed, false, .Yehuling)
+        g.turn = eve(g)
+        let shut: Vec<u64> = []
+        let marks = omens(g)
+        for cell in 0..alvorada.hex.COUNT { if marks[cell] == 1 { shut.push(cell) } }
+        assert shut.len() > 0
+        g.units[0].cell = shut[0]
+        g.units[0].order = NONE
+        g.turn = day_of(g)
+        rockfall(mut g)
+        assert g.map.tiles[shut[0]] == .Plain
+        g.units[0].cell = g.base + 1
+        rockfall(mut g)
+        for cell in shut { assert g.map.tiles[cell] == .Peak }
+        // The field is still one: nobody is cut off.
+        let walk_to = alvorada.map.reach(g.map.tiles, g.base, 254)
+        for cell in 0..alvorada.hex.COUNT { assert alvorada.map.cost(g.map.tiles[cell]) is .None || walk_to[cell] < alvorada.map.FAR || cell == g.base }
+    }
+}
+
+test "the dry wind burns the woods it was said to, hurts whoever is there and spreads" {
+    let g = relic_field(.Camulodunum, [unit(1, .Warrior, 14, 7), unit(2, .Zombie, 20, 2)], 0, 0)
+    let here = alvorada.hex.at(14, 7)
+    let next = alvorada.hex.at(15, 7)
+    g.map.tiles[here] = .Forest
+    g.map.tiles[next] = .Forest
+    g.turn = eve(g)
+    let told = omens(g)
+    assert told[here] == 1 && told[next] == 1
+    g.turn = day_of(g) + 1
+    g.fires = [here]
+    let log: Vec<Event> = []
+    assert end_turn(mut g, mut log)
+    assert g.units[0].hp == stats(.Warrior).hp - BLAZE && g.map.tiles[here] == .Plain
+    assert g.fires.len() == 1 && g.fires[0] == next && omens(g)[next] == 2
+    assert end_turn(mut g, mut log)
+    assert g.map.tiles[next] == .Plain && g.fires.len() == 0
+}
+
+test "whoever reaches the stranded by nightfall brings two along; if nobody does, one rises" {
+    let g = field([unit(1, .Sword, 5, 7)])
+    let camp = alvorada.hex.at(9, 7)
+    g.stranded = camp
+    g.turn = 8
+    let log: Vec<Event> = []
+    let late = g.clone()
+    assert !can_place(g, .Wall, camp)
+    g.units[0].cell = alvorada.hex.at(7, 7)
+    assert send(mut g, 1, alvorada.hex.at(8, 7), mut log)
+    assert g.stranded == NONE && g.units.len() == 3 && count(g, .Sword) == 2 && count(g, .Archer) == 1
+    for u in g.units { assert u.owner == 0 && (u.id == 1 || u.acted) }
+    late.turn = 10
+    assert end_turn(mut late, mut log)
+    assert late.stranded == NONE && count(late, .Zombie) >= FORSAKEN
+    let lost = false
+    for e in log { if e == (Event.Lost { cell: camp }) { lost = true } }
+    assert lost
+}
+
+test "help is asked for twice, on open ground both sides of a duel can reach" {
+    for battle in [Battle.Orleans, .Gaugamela, .Alesia, .Yehuling, .Camulodunum] {
+        for seed in 1..13u64 {
+            for mode in [Mode.Solo, .Duel] {
+                let g = start_match(seed, false, battle, mode, battle, battle)
+                let calls: u64 = 0
+                for day in 1..6u64 {
+                    g.turn = (day - 1) * TURNS_A_DAY + 1
+                    g.stranded = NONE
+                    call_for_help(mut g)
+                    if g.stranded != NONE {
+                        calls += 1
+                        assert day != event_day(g)
+                        let a = alvorada.map.reach(g.map.tiles, g.base, 254)[g.stranded]
+                        assert a < alvorada.map.FAR
+                        if mode == .Duel {
+                            let b = alvorada.map.reach(g.map.tiles, g.idle.base, 254)[g.stranded]
+                            assert a <= b + 2 && b <= a + 2
+                        }
+                    }
+                }
+                assert calls == 2
+            }
         }
     }
 }

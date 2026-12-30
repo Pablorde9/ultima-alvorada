@@ -174,6 +174,21 @@ priv fn raise_ridge(mut tiles: Vec<Terrain>, mut rng: std.rand.Rng) {
     }
 }
 
+/// Whether a cell is a gap in a ridge: mountains both in the row above and in the one below.
+pub fn in_pass(tiles: Vec<Terrain>, cell: u64) -> bool {
+    let above = false
+    let below = false
+    for dir in 0..6u64 {
+        if alvorada.hex.neighbor(cell, dir) is .Some(n) {
+            if tiles[n] == .Peak {
+                if alvorada.hex.row(n) < alvorada.hex.row(cell) { above = true }
+                if alvorada.hex.row(n) > alvorada.hex.row(cell) { below = true }
+            }
+        }
+    }
+    above && below
+}
+
 priv fn place_mines(mut tiles: Vec<Terrain>, mut gold: Vec<u8>, mut rng: std.rand.Rng, town: bool) {
     let placed: Vec<u64> = []
     let tries: u64 = 0
@@ -193,7 +208,7 @@ priv fn place_mines(mut tiles: Vec<Terrain>, mut gold: Vec<u8>, mut rng: std.ran
         for other in placed {
             if alvorada.hex.distance(cell, other) < gap { crowded = true }
         }
-        if wanted && open && !crowded && try_place(mut tiles, cell, .Mine) {
+        if wanted && open && !crowded && !in_pass(tiles, cell) && try_place(mut tiles, cell, .Mine) {
             gold[cell] = if placed.len() < 2 { 80 } else { 120 }
             placed.push(cell)
         }

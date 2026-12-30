@@ -12,6 +12,7 @@ import { createSound } from './sound.js';
 import { createPeople } from './people.js';
 import { createLife } from './life.js';
 import { createRelic } from './relic.js';
+import { createOmens } from './omens.js';
 import { book, codeOf, createLink, createRoom, markOf, newToken } from './online.js';
 
 const $ = (id) => document.getElementById(id);
@@ -32,6 +33,7 @@ const HELP = (info) => [
   [['tiles', T.HILL], 'Terra alta', 'Subir gasta o turno inteiro, para você e para eles. De cima se causa mais dano e se enxerga mais longe.'],
   [['units', KIND.TORCH], 'Névoa', 'Esconde os mortos. Torres, tochas e terras altas mostram mais longe. À noite se vê menos, e eles correm mais.'],
   [['relic', 0], info.relic.name, `${info.relic.what}. Fica escondida até um dos seus enxergar. Um soldado pega ao parar em cima; trabalhadores não. Se quem carrega cair, ela fica no chão.`],
+  [['units', KIND.ARCHER], 'Avisos', 'No terceiro ou no quarto dia algo acontece no campo, com aviso um dia antes. Sobreviventes também pedem socorro: chegue ao lado deles antes de anoitecer, e dois soldados se juntam a você.'],
   [['units', info.leader], info.names[info.leader], `${info.gift} Tem três poderes. Se cair, volta para a sede ao amanhecer.`],
   [['units', info.foe], info.bossName, 'Chega ao entardecer do quinto dia. O sol só nasce quando ele cair.'],
 ];
@@ -50,7 +52,10 @@ async function start() {
   const world = createWorld(rules, $('view'));
   const units = createUnits(world, rules.stats);
   const hud = createHud(world, units, $('marks'));
-  const relic = createRelic(world, units);
+  const relic = createRelic(world, units), omens = createOmens(world, rules.count);
+  /// What the event of the battle is doing; see `omens` in rules.js.
+  let fate = { cells: [], stage: 0, day: 0 };
+  const signs = () => { fate = rules.omens(); omens.sync(fate, game); hud.omens = battle === 3 || fate.stage === 1 ? omens.marked(fate.cells) : []; hud.camp = game.stranded >= 0 ? world.place(game.stranded).clone() : null; };
   const people = createPeople(), life = createLife(world, rules.base, rules.count); let far = null;
   /// Whose eyes the screen shows; when two share the computer this follows the turn.
   let viewer = 0;
@@ -156,7 +161,7 @@ async function start() {
   function refresh() {
     readGame(); seen = rules.seen(viewer); world.setSeen(seen);
     hp = game.camps.map((c) => c.hall);
-    units.sync(game.units); relic.dress(battle); relic.sync(game); for (const u of units.all.values()) u.hidden = !shown(u); world.setTiles(game.map.tiles); game.camps.forEach((c, i) => world.setHall(c.level, i)); if (game.mode === MODE.DUEL) world.setGate(game.holder < 2 ? TEAM[game.holder] : '#8a5cff'); world.setGold(game.map.gold); world.setOccupied(new Set(game.units.filter(shown).map((u) => u.cell)));
+    units.sync(game.units); relic.dress(battle); relic.sync(game); for (const u of units.all.values()) u.hidden = !shown(u); world.setTiles(game.map.tiles); signs(); game.camps.forEach((c, i) => world.setHall(c.level, i)); if (game.mode === MODE.DUEL) world.setGate(game.holder < 2 ? TEAM[game.holder] : '#8a5cff'); world.setGold(game.map.gold); world.setOccupied(new Set(game.units.filter(shown).map((u) => u.cell)));
     const standing = game.units.filter(shown).map((u) => world.place(u.cell).clone()), foes = game.units.filter((u) => isFoe(u) && shown(u));
     for (const [l, c] of [[life, game.camps[0]], ...(game.mode === MODE.DUEL && far ? [[far, game.camps[1]]] : [])]) { const at = world.place(c.base).clone(); l.grow(c.level); l.look(standing, foes.some((u) => world.place(u.cell).distanceTo(at) < 7.5), phase(game.turn) > 3); }
     if (!game.units.some((u) => u.id === selected && shown(u))) selected = -1;
@@ -176,10 +181,19 @@ async function start() {
   /// The weather of a day is part of the map: it always rains on one of the middle days.
   function weather(now) {
     const day = Math.floor((game.turn - 1) / 6) + 1, p = phase(game.turn), wetDay = 2 + game.seed % 3;
-    const kind = day === wetDay && p > 0 && p < 5 ? 'rain' : (game.seed + day) % 2 || day === wetDay ? info.wind : 'clear', changed = kind !== world.weather;
+    const kind = fate.stage === 2 && [0, 1, 4].includes(battle) && (battle || p < 4) ? ['rain', 'storm', , , 'leaves'][battle] : day === wetDay && p > 0 && p < 5 ? 'rain' : (game.seed + day) % 2 || day === wetDay ? info.wind : 'clear', changed = kind !== world.weather;
     world.setWeather(kind, now); sound.setRain(kind === 'rain' && settings.now.weather); world.setOmen(!!info.omen && game.turn >= 29 && game.status === 'playing', now); return changed && kind === 'rain';
   }
+  /// Notices in the corner: what comes tomorrow or lasts today, and who waits for help. A click looks at the place.
+  function news() {
+    const list = [], { event } = info, first = fate.cells.findIndex((v) => v), left = 5 - phase(game.turn) - 1;
+    if (fate.stage === 1 || fate.stage === 2 && (battle === 1 || battle === 2 || first >= 0)) list.push(['omen', `${fate.stage === 1 ? 'Amanhã' : 'Hoje'}: ${event.name}`, fate.stage === 1 ? event.soon : event.now, first]);
+    if (game.stranded >= 0) list.push(['help', 'Pedem socorro', `Pare ao lado dos sobreviventes antes de anoitecer: ${left > 1 ? `faltam ${left} turnos` : 'este é o último turno'}. Dois soldados se juntam a você.`, game.stranded]);
+    const key = JSON.stringify(list); if ($('news').dataset.key === key) return; $('news').dataset.key = key;
+    $('news').replaceChildren(...list.map(([sign, name, text, cell]) => { const b = document.createElement('button'); b.className = sign; b.innerHTML = `${icon(sign)}<b>${name}</b><small>${text}${/[.!]$/.test(text) ? '' : '.'}</small>`; b.onclick = () => { b.blur(); hear('tap'); if (cell >= 0) world.focus(cell); }; return b; }));
+  }
   function numbers() {
+    news();
     if (game.relic >= 0 && !spotted[viewer]) { spotted[viewer] = true; if (!hud.quiet && !replaying) { const at = world.place(game.relic).clone(); hear('relic', at); units.pulse(at, '#ffd75e', 1.6); banner(`Relíquia encontrada: ${info.relic.name}\n${info.relic.what}`, 4.5); } }
     hud.bearer = game.bearer || -1; hud.relic = game.relic >= 0 ? { at: world.place(game.relic).clone(), name: info.relic.name } : null;
     hud.stamp++; hud.halls = (game.mode === MODE.DUEL ? game.camps : [game.camps[0]]).map((c, i) => ({ cell: c.base, hp: hp[i], max: c.hallMax, color: game.mode === MODE.DUEL ? TEAM[i] : null, foe: game.mode === MODE.DUEL && i !== viewer }));
@@ -268,6 +282,8 @@ async function start() {
       if (t === T.FOREST) numbers.push(['wood', game.map.gold[cell], 'Madeira restante']);
       if (t === T.BASE) { name += ` ${['I', 'II', 'III'][whose.level - 1]}`; meter($('life'), hp[hallOf(cell)], whose.hallMax, 'stone'); }
       if (!seen[cell] && t !== T.BASE) text = game.mode === MODE.DUEL ? 'Na névoa: pode haver mortos ou soldados do rival aqui.' : 'Na névoa: pode haver mortos aqui.';
+      if (fate.cells[cell]) text = `${fate.stage === 1 ? 'Amanhã: ' : ''}${info.event.name}. ${fate.stage === 1 ? info.event.soon : info.event.now}.`; if (fate.cells[cell] && info.event.story) quirk = info.event.story;
+      if (cell === game.stranded) { name = 'Sobreviventes'; picture = album(game.host).units[KIND.ARCHER]; numbers = []; quirk = ''; text = 'Sentinelas cercadas. Pare ao lado delas antes de anoitecer, e dois soldados se juntam a você. Se ninguém vier, uma delas se levanta com os mortos.'; }
       if (cell === game.relic) { name = info.relic.name; picture = pictures.relic[0]; text = `${info.relic.what}. Pare um soldado aqui para pegar.`; numbers = []; quirk = info.relic.story; }
       const here = cell === game.relic ? [] : people.fallen.filter((f) => f.cell === cell); if (here.length) quirk = here.slice(-3).map((f) => `Aqui descansa ${f.name}, ${(BATTLES[f.host] ?? info).names[f.kind].toLowerCase()}. Caiu ${f.night ? 'na noite' : 'no dia'} ${f.day}.`).join(' ');
     }
@@ -314,6 +330,33 @@ async function start() {
     return [list(`Viram o sol (${alive.length})`.replace('Viram o sol', game.status === 'won' && game.mode !== MODE.DUEL ? 'Viram o sol nascer' : 'Ainda de pé'), alive.map(({ u, p }) => [p.name, what(u.kind, rankOf(u), u.host) + kills(p.kills)]), 'Ninguém'), list(`Ficaram para trás (${people.fallen.length})`, people.fallen.map((f) => [f.name, `${what(f.kind, f.rank, f.host)}, ${f.night ? 'noite' : 'dia'} ${f.day}${kills(f.kills)}`]), game.mode === MODE.DUEL ? 'Ninguém.' : 'Ninguém. Todos voltam para casa.')];
   }
 
+  /// Keeps what the summary at the end tells: who fell and what the halls lost, by turn, and the finds.
+  function record(before, events, after) {
+    const { story } = people, at = new Map([...after.units, ...before.units].map((u) => [u.id, u])), now = (story.turns ??= {})[before.turn] ??= { dead: 0, hall: [0, 0] }, turn = before.turn;
+    if (after.relic >= 0) story.found ??= turn;
+    for (const e of events) {
+      const u = at.get(e.unit);
+      if (e.type === 'die' && u && isUndead(u.kind)) now.dead++;
+      if (e.type === 'hall') now.hall[before.mode === MODE.DUEL && e.other === before.camps[1].base ? 1 : 0] += e.amount;
+      if (e.type === 'take' && u) { story.found ??= turn; story.taken = { turn, name: isLeader(u.kind) ? BATTLES[u.host].names[u.kind] : people.who(u).name }; }
+      if (e.type === 'rescue') story.saved = (story.saved ?? 0) + 1; if (e.type === 'lost') story.lost = (story.lost ?? 0) + 1;
+    }
+  }
+  /// The summary: the dead by day and night, then the best soldier, the turn that decided it, the relic and the rescues.
+  function deeds() {
+    const { story } = people, turns = Object.entries(story.turns ?? {}).map(([t, v]) => ({ t: +t, ...v })); if (!turns.length) return null;
+    const box = document.createElement('div'), sum = (d, dark) => turns.filter(({ t }) => Math.floor((t - 1) / 6) === d && phase(t) > 3 === dark).reduce((n, v) => n + v.dead, 0), when = (t) => `Dia ${Math.floor((t - 1) / 6) + 1}, ${PHASES[phase(t)].toLowerCase()}`;
+    box.innerHTML = `<h3>Mortos derrotados, de dia e de noite</h3><ul id="days">${[0, 1, 2, 3, 4].map((d) => `<li><small>Dia ${d + 1}</small><span>${icon('sun')}${game.turn > d * 6 ? sum(d, false) : '–'}</span><span class="dark">${icon('moon')}${game.turn > d * 6 + 4 ? sum(d, true) : '–'}</span></li>`).join('')}</ul>`;
+    const rows = [], best = [...people.fallen, ...game.units.filter(isPerson).map((u) => ({ ...people.who(u), kind: u.kind, host: u.host }))].sort((a, b) => b.kills - a.kills)[0];
+    if (best?.kills) rows.push(['Melhor soldado', `${best.name}, ${(BATTLES[best.host] ?? info).names[best.kind].toLowerCase()}, com ${best.kills} ${game.mode === MODE.DUEL ? (best.kills === 1 ? 'inimigo derrotado' : 'inimigos derrotados') : best.kills === 1 ? 'morto derrotado' : 'mortos derrotados'}`]);
+    // A lost hall is decided by its worst turn; a night survived, by the best one.
+    const duel = game.mode === MODE.DUEL, side = duel ? (game.winner === 0 ? 1 : 0) : 0, felled = duel ? game.winner < 2 && !game.camps[side].hall : game.status === 'lost', worth = (v) => (felled ? v.hall[side] : v.dead), top = turns.reduce((a, b) => (worth(b) > worth(a) ? b : a));
+    if (worth(top)) rows.push(['Turno decisivo', `${when(top.t)}: ${felled ? `a sede perdeu ${top.hall[side]} de resistência` : `${top.dead} ${top.dead === 1 ? 'morto caiu' : 'mortos caíram'}`}`]);
+    rows.push(['Relíquia', story.taken ? `${story.taken.name} pegou ${info.relic.the} no dia ${Math.floor((story.taken.turn - 1) / 6) + 1}` : story.found && !duel ? `Encontrada no dia ${Math.floor((story.found - 1) / 6) + 1}, mas ninguém pegou` : duel ? 'Ninguém pegou' : 'Ninguém encontrou']);
+    if (story.saved || story.lost) rows.push(['Pedidos de socorro', [story.saved && `${story.saved} ${story.saved === 1 ? 'atendido' : 'atendidos'}`, story.lost && `${story.lost} sem resposta`].filter(Boolean).join(', ')]);
+    const dl = document.createElement('dl'); for (const [a, b] of rows) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = a; dd.textContent = b; dl.append(dt, dd); } box.append(dl); return [...box.childNodes];
+  }
+
   // --- Playing out what happened ---
   async function perform(group, quick) {
     const me = units.get(group[0].unit), power = group.find((e) => e.type === 'cast' && e.amount !== 4);
@@ -326,6 +369,8 @@ async function start() {
     }
     for (const e of group) {
       if (e.type === 'take' || e.type === 'drop') { await prize(e); continue; }
+      if (e.type === 'rescue') { rescued(e); continue; }
+      if (e.type === 'scorch') { const t = units.get(e.unit); if (!t) continue; t.hp = Math.max(0, t.hp - e.amount); if (t.hidden) continue; const p = t.root.position; hear('fire', p); hud.float(p, `−${e.amount}`, isUndead(t.kind) ? '#fff3c4' : '#ff8a70'); units.burst(p.clone().setY(p.y + .6), '#ff8a2a', 22, 2.2); if (!group.some((x) => x.type === 'die' && x.unit === e.unit)) units.flinch(t); continue; }
       const u = units.get(e.unit) ?? me, victim = e.type === 'strike' ? units.get(e.other) : null;
       // What happens in the fog between others stays there.
       if (u?.hidden && e.type !== 'step' && e.type !== 'die' && e.type !== 'hall' && (!victim || victim.hidden) && (!isUndead(u.kind) || e.type === 'strike')) { if (victim) victim.hp = Math.max(0, victim.hp - e.amount); continue; }
@@ -355,7 +400,7 @@ async function start() {
           if (!dies) { units.flinch(t); say(t, 'hurt', { grunt: true }); }
         });
       }
-      if (e.type === 'die') { const t = units.get(e.unit); if (t?.hidden) { if (isPerson(t)) bury(t); units.remove(t); } else if (t) { hear(side(t.kind) === SIDE.BUILDING || isBoss(t.kind) || t.kind === KIND.ELEPHANT ? 'collapse' : isUndead(t.kind) ? 'bones' : 'fall', t.root.position); if (isPerson(t)) bury(t); else if (isFoe(t) && me && isPerson(me) && !replaying && !net) people.kill(me); units.die(t); if (isUndead(t.kind) && Math.random() < .5) say(me, 'kill'); } }
+      if (e.type === 'die') { const t = units.get(e.unit); if (t?.hidden) { if (isPerson(t)) bury(t); units.remove(t); } else if (t) { hear(side(t.kind) === SIDE.BUILDING || isBoss(t.kind) || t.kind === KIND.ELEPHANT ? 'collapse' : isUndead(t.kind) ? 'bones' : 'fall', t.root.position); if (isPerson(t)) bury(t); else if (isFoe(t) && me && isPerson(me) && !replaying && !net) people.kill(me); units.die(t); if (isUndead(t.kind) && me !== t && Math.random() < .5) say(me, 'kill'); } }
       if (e.type === 'hall') { const p = world.place(e.other).clone(); await (power ? (_, __, land) => land() : ranged(u.kind) ? units.shoot : units.blow)(u, p, () => { hear('hall', p); hp[hallOf(e.other)] -= e.amount; hud.float(p.clone().setY(p.y + 1.6), `−${e.amount}`, '#ff8a70'); units.burst(p.clone().setY(p.y + .9), '#c9a26b', 16, 2.6); world.shake(.45); numbers(); }); }
       if (e.type === 'promote' && u) { setTimeout(() => say(u, 'promote', { main: true }), 350); u.rank = e.amount; u.maxHp += 2; u.hp += 2; hear('promote', u.root.position); hud.float(u.root.position.clone().setY(u.root.position.y + 1), e.amount === 2 ? 'Elite!' : rankName(u.kind, 1, u.host) === 'veterana' ? 'Promovida!' : 'Promovido!', '#ffd75e'); units.pulse(u.root.position, '#ffd75e', .8); }
       if (e.type === 'mine') { const p = world.place(e.other); const wood = game.map.tiles[e.other] === T.FOREST; await units.blow(u, p, () => { hear(wood ? 'chop' : 'pick', p); u.carry = e.amount; u.wood = wood; units.burst(p.clone().setY(p.y + .6), wood ? '#5b9a3f' : '#ffc23d', 18, 2.4); hud.float(p, `+${e.amount}`, wood ? '#e8b27a' : '#ffd34f'); }); }
@@ -371,6 +416,10 @@ async function start() {
     relic.carry(e.unit); hear('relic', at); units.burst(up, '#ffd75e', 34, 2.6); units.pulse(at, '#ffd75e', 1.4); if (u && !u.hidden) units.hop(u);
     const who = !u || isFoe(u) ? 'O rival' : isLeader(u.kind) ? wordsOf(u).names[u.kind] : people.who(u).name;
     banner(`${who} pegou ${the}\n${what}`, 4.5);
+  }
+  function rescued(e) {
+    const u = units.get(e.unit), at = world.place(e.other).clone(), foe = !u || isFoe(u); omens.leave(); hud.camp = null; hear(foe ? 'omen' : 'recruit', at); units.pulse(at, '#ffb56b', 1.6);
+    banner(foe ? 'O rival chegou aos sobreviventes\nDois soldados se juntam ao exército dele' : `${isLeader(u.kind) ? wordsOf(u).names[u.kind] : people.who(u).name} chegou a tempo\nDois soldados se juntam a você`, 3.6);
   }
   // Consecutive events of one unit play as a group. Groups that touch the same unit or cell wait
   // for each other; the rest overlap, so a large horde still moves quickly.
@@ -395,11 +444,13 @@ async function start() {
   /// Plays out what the rules answered, up to the state in `after`.
   async function show(events, after) {
     const cut = events.findIndex((e) => e.type === 'turn');
+    const lost = events.findIndex((e) => e.type === 'lost'), risen = lost < 0 ? -1 : events[lost + 1]?.type === 'spawn' ? events[lost + 1].unit : -1;
     const born = events.filter((e) => e.type === 'spawn'), now = cut < 0 ? events : events.slice(0, cut);
     await play(now.filter((e) => e.type !== 'spawn'), cut >= 0 || now.length > 12);
     const moved = cut >= 0 && game.units.some((u) => u.order !== NONE && after.units.some((v) => v.id === u.id && v.order !== u.order));
     if (cut >= 0) {
-      game = after; hp = game.camps.map((c) => c.hall); const dawn = phase(game.turn) === 0; seen = rules.seen(viewer); world.setSeen(seen, false, dawn);
+      const called = game.stranded < 0 && after.stranded >= 0, closed = [...after.map.tiles.keys()].filter((i) => after.map.tiles[i] === T.PEAK && game.map.tiles[i] !== T.PEAK), falls = closed.length > 0;
+      game = after; world.setTiles(game.map.tiles); signs(); hp = game.camps.map((c) => c.hall); const dawn = phase(game.turn) === 0; seen = rules.seen(viewer); world.setSeen(seen, false, dawn);
       for (const u of units.all.values()) u.hidden = isFoe(u) && !seen[u.cell];
       const p = phase(game.turn); world.setHour(HOURS[p]); score(); if (p === 0 && game.turn < 30) hear('dawn'); else if (p === 4) hear('dusk');
       const storm = weather();
@@ -409,14 +460,20 @@ async function start() {
         [...units.all.values()].filter((u) => side(u.kind) === SIDE.PEOPLE && !isFoe(u)).forEach((u) => { const d = u.root.position.distanceTo(at) * 80; setTimeout(() => units.hop(u), 300 + d); setTimeout(() => units.hop(u), 720 + d); });
       }
       if (game.status !== 'playing') { /* the end speaks for itself */ }
-      else if (p === 0) banner(`Amanhecer do dia ${Math.floor((game.turn - 1) / 6) + 1}`); else if (p === 4) banner(info.lastNight && game.turn === 29 ? info.lastNight : 'A noite cai. Eles correm no escuro.', info.lastNight && game.turn === 29 ? 4 : 2);
+      else if (p === 0) {
+        const today = fate.stage === 2, words = [fate.stage === 1 && `Amanhã: ${info.event.name}`, today && (falls ? 'As pedras caíram, e a passagem está fechada para sempre' : info.event.now), called && 'Sobreviventes pedem socorro'].filter(Boolean);
+        banner(`${today ? info.event.name : `Amanhecer do dia ${Math.floor((game.turn - 1) / 6) + 1}`}\n${words.join('. ')}`, words.length ? 4.6 : 2);
+        if (today && !falls) setTimeout(() => hear(['flood', 'storm', 'cry', 'omen', 'fire'][battle]), 900); else if (words.length) setTimeout(() => hear(called ? 'help' : 'omen'), 900);
+      } else if (falls) banner('As pedras caíram\nA passagem está fechada para sempre', 3);
+ else if (p === 4 && lost >= 0) banner('Ninguém chegou a tempo\nUma das sentinelas se levantou com os mortos', 3.4); else if (p === 4) banner(info.lastNight && game.turn === 29 ? info.lastNight : 'A noite cai. Eles correm no escuro.', info.lastNight && game.turn === 29 ? 4 : 2);
       else if (storm && !born.length && settings.now.weather) banner(info.rain, 2.4);
       else if (moved && !born.length) banner('Recurso esgotado: trabalhadores mudaram de lugar', 2.4);
+      if (falls) { hear('collapse'); world.shake(.8); for (const i of closed) units.burst(world.place(i).clone(), '#a59a88', 40, 3); }
       await play(events.slice(cut + 1).filter((e) => e.type === 'heal'), false);
     }
     if (born.length) {
       const fresh = born.map((e) => after.units.find((u) => u.id === e.unit)).filter(Boolean);
-      const dead = fresh.filter((u) => isUndead(u.kind)), king = dead.find((u) => isBoss(u.kind));
+      const dead = fresh.filter((u) => isUndead(u.kind) && u.id !== risen), king = dead.find((u) => isBoss(u.kind));
       const ours = fresh.find((u) => !isUndead(u.kind) && shown(u));
       if (ours) hear(side(ours.kind) === SIDE.BUILDING ? 'build' : isLeader(ours.kind) ? 'cry' : 'recruit', world.place(ours.cell)); else if (dead.length) hear(king ? 'king' : 'rise');
       if (king) { banner(info.bossRises, 4); world.shake(.9); if (world.film(king.cell, { near: 11.5, hold: 3.6, low: 1.1, up: 1.5 })) await units.wait(.8); else world.focus(king.cell); }
@@ -440,6 +497,7 @@ async function start() {
       const risk = doomed(), before = game.mode === MODE.DUEL && !net ? rules.bytes() : null, events = rules.run(order); rescue = null;
       if (events) {
         done?.();
+        record(game, events, rules.game(viewer));
         if (net) { net.applied++; net.link.push(order, markOf(rules.bytes())); chronicle(game, events, rules.game(viewer)); watched(); }
         if (before) missed.push({ before, events, after: rules.bytes() });
         if (risk.size && !events.some((e) => e.type === 'turn' || e.type === 'pass') && events.some((e) => e.type === 'die')) { const still = doomed(), alive = new Set(rules.game(viewer).units.map((u) => u.id)); rescue = [...risk].filter((id) => !still.has(id) && (id === 0 || (alive.has(id) && game.units.some((u) => u.id === id && mine(u) && side(u.kind) === SIDE.PEOPLE)))); if (!rescue.length) rescue = null; }
@@ -508,8 +566,8 @@ async function start() {
   /// One panel at a time beside the choices: help, commanders or settings; an invitation closes them all.
   function panel(id) { $('room').hidden = true; for (const [box, button] of [['help', 'learn'], ['battles', 'new'], ['settings', 'setup']]) { const on = box === id && $(box).hidden; $(box).hidden = !on; $(button).setAttribute('aria-expanded', on); } }
   $('learn').onclick = () => panel('help'); $('new').onclick = () => panel('battles'); $('setup').onclick = () => panel('settings');
-  function cover(title, story, result, names) {
-    hangUp();
+  function cover(title, story, result, names, summary) {
+    hangUp(); $('deeds').hidden = !summary; $('deeds').replaceChildren(...(summary ?? []));
     $('roll').hidden = !names; $('roll').replaceChildren(...(names ?? [])); document.body.classList.remove('film');
     busy = true; hud.quiet = true; $('tip').hidden = true; $('banner').classList.remove('on'); $('game').hidden = true; $('cover').hidden = false;
     $('cover').querySelector('h1').textContent = title; $('story').textContent = story; $('resume').hidden = !saved(); $('back').hidden = !book.last(); $('result').hidden = !result; $('result').innerHTML = (result ?? []).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
@@ -521,7 +579,7 @@ async function start() {
     const duel = game.mode === MODE.DUEL, open = (t) => t === T.PLAIN || t === T.BASE;
     units.teams = game.mode; units.sync([]);
     world.build(game.map, game.seed, battle, duel ? game.camps.map((c, i) => ({ cell: c.base, host: c.host, color: TEAM[i] })) : [{ cell: rules.base, host: battle }], duel ? GATE : null); world.home = game.base;
-    seen = rules.seen(viewer); world.setSeen(seen, true); world.setHour(HOURS[phase(game.turn)], true);
+    signs(); seen = rules.seen(viewer); world.setSeen(seen, true); world.setHour(HOURS[phase(game.turn)], true);
     if (!net) people.open(game, isNew); life.build(game.map.tiles, open, game.seed, duel ? game.camps[0].host : battle); life.grow(game.camps[0].level); life.graves(people.fallen);
     if (duel) { far ??= createLife(world, game.camps[1].base, rules.count); far.set(settings.now); far.build(game.map.tiles, open, game.seed, game.camps[1].host); far.grow(game.camps[1].level); } else far?.clear();
     weather(true); lastFilm = -9; mourned = -1; spotted = game.mode ? [0, 1].map((i) => rules.game(i).relic >= 0) : [game.relic >= 0, false];
@@ -542,24 +600,24 @@ async function start() {
     if (game.mode === MODE.DUEL) { finishDuel(); return; }
     hear(won ? 'win' : 'lose');
     const result = [['Dia alcançado', `${Math.floor((game.turn - 1) / 6) + 1} de 5`], ['Mortos derrotados', game.kills], ['Resistência da sede', `${game.hall} de ${game.hallMax}`], ['Exército', game.army], ['Dificuldade', game.easy ? 'Fácil' : 'Normal']];
-    const names = roll(); if (game.mode) result.splice(3, 1, ['Exércitos', [0, 1].map((o) => game.units.filter((u) => u.owner === o && side(u.kind) === SIDE.PEOPLE && !isLeader(u.kind)).length).join(' e ')]); busy = true; hud.ready = new Set(); hud.threats = new Map();
+    const names = roll(), summary = deeds(); if (game.mode) result.splice(3, 1, ['Exércitos', [0, 1].map((o) => game.units.filter((u) => u.owner === o && side(u.kind) === SIDE.PEOPLE && !isLeader(u.kind)).length).join(' e ')]); busy = true; hud.ready = new Set(); hud.threats = new Map();
     // Watch the hall in the first light, or fall, before the names are read.
     const at = world.place(game.base).clone(), shot = world.film(game.base, won ? { near: 14, hold: 4, low: 1.08 } : { near: 12, hold: 2.4 });
     if (won) { life.cheer(9); world.setHour(0); world.setWeather('clear'); world.setOmen(false); sound.setRain(false); life.look([], false, false); world.setSeen(new Uint8Array(rules.count).fill(1), false, true); units.pulse(at, '#ffcf6a', 9); [...units.all.values()].filter((u) => side(u.kind) === SIDE.PEOPLE).forEach((u) => { for (let i = 0; i < 4; i++) setTimeout(() => units.hop(u), 1100 + i * 700 + (u.id * 137) % 400); }); } else { world.shake(.8); units.burst(at.clone().setY(at.y + 1), '#a59aa5', 60, 4); }
-    setTimeout(() => cover(...(won ? info.won : info.lost), result, names), shot ? (won ? 4600 : 3000) : 1400);
+    setTimeout(() => cover(...(won ? info.won : info.lost), result, names, summary), shot ? (won ? 4600 : 3000) : 1400);
   }
 
   /// A duel is over: both see the hall that fell, then who won.
   function finishDuel() {
     const w = game.winner, loser = w < 2 ? game.camps[1 - w] : game.camps[0], fell = game.camps.some((c) => !c.hall);
-    hear(net && w < 2 && w !== viewer ? 'lose' : 'win'); busy = true; hud.ready = new Set(); hud.threats = new Map(); const names = roll();
+    hear(net && w < 2 && w !== viewer ? 'lose' : 'win'); busy = true; hud.ready = new Set(); hud.threats = new Map(); const names = roll(), summary = deeds();
     world.setSeen(new Uint8Array(rules.count).fill(1), false); for (const u of units.all.values()) u.hidden = false;
     const at = world.place(loser.base).clone(), shot = world.film(loser.base, { near: 12, hold: 3 }); if (fell) { world.raze(1 - w); world.shake(.8); hear('collapse', at); units.burst(at.setY(at.y + 1), '#a59aa5', 60, 4); }
     [...units.all.values()].filter((u) => u.owner === w && side(u.kind) === SIDE.PEOPLE).forEach((u) => { for (let i = 0; i < 4; i++) setTimeout(() => units.hop(u), 900 + i * 700); });
     const result = [...game.camps.flatMap((c, i) => [[net ? (i === viewer ? 'Sua base' : 'Base do rival') : `Base do ${PLAYER[i]}`, `${c.hall} de ${c.hallMax}`], ['Mortos derrotados', c.kills]])];
     const story = w > 1 ? 'As duas bases viram o último amanhecer, iguais em tudo.' : fell ? `A base de ${BATTLES[loser.host].title} caiu.` : 'O último amanhecer encontrou as duas bases de pé. Venceu quem chegou mais inteiro.';
     const title = w > 1 ? 'Empate' : net ? (w === viewer ? 'Vitória' : 'Derrota') : `Vitória de ${BATTLES[game.camps[w].host].title}`, how = w > 1 ? story : net ? `${w === viewer ? 'Você venceu' : 'O rival venceu'} o duelo. ${story}` : `${PLAYER[w]} vence o duelo. ${story}`;
-    setTimeout(() => cover(title, how, result, names), shot ? 3800 : 1400);
+    setTimeout(() => cover(title, how, result, names, summary), shot ? 3800 : 1400);
   }
 
   // --- Input ---
@@ -662,7 +720,7 @@ async function start() {
     for (const c of document.querySelectorAll('#generals button, #lands button')) c.setAttribute('aria-pressed', +c.dataset.battle === id);
     for (const c of document.querySelectorAll('#teams .side button')) c.setAttribute('aria-pressed', team[c.dataset.player] === +c.dataset.battle);
     $('about-battle').innerHTML = pair ? `<h2>${RULES[mode][0]}</h2>${`${RULES[mode][1]}\n${remote ? 'Você recebe um link para mandar ao seu amigo. Você começa.' : HOW[mode]}`.split('\n').map((l) => `<p>${l}</p>`).join('')}`
-      : `<h2>${b.place}</h2><small>${b.when}</small>${b.story.split('\n').map((l) => `<p>${l}</p>`).join('')}<ul><li>${icon('rank')}<span>${b.gift}</span></li>${powersOf(b)}<li>${icon('relic')}<span><b>Relíquia: ${b.relic.name}.</b> ${b.relic.what}. Está escondida longe da base.</span></li></ul>`;
+      : `<h2>${b.place}</h2><small>${b.when}</small>${b.story.split('\n').map((l) => `<p>${l}</p>`).join('')}<ul><li>${icon('rank')}<span>${b.gift}</span></li>${powersOf(b)}<li>${icon('relic')}<span><b>Relíquia: ${b.relic.name}.</b> ${b.relic.what}. Está escondida longe da base.</span></li><li>${icon('omen')}<span><b>Evento: ${b.event.name}.</b> Você é avisado um dia antes.</span></li></ul>`;
   }
   function listBattles() {
     $('generals').innerHTML = ORDER.map((id) => `<button data-battle="${id}"><img src="${face(id)}" alt=""><b>${BATTLES[id].title}</b><small>${BATTLES[id].style}</small></button>`).join('');
@@ -752,7 +810,7 @@ async function start() {
   function follow() {
     const [order, mark] = net.link.log[net.applied], before = rules.game(viewer), events = rules.run(order);
     if (!events || markOf(rules.bytes()) !== mark) return null;
-    net.applied++; const after = rules.game(viewer); chronicle(before, events, after); return { events, after };
+    net.applied++; const after = rules.game(viewer); record(before, events, after); chronicle(before, events, after); return { events, after };
   }
   function enter(code, link) {
     const { room, seat } = link; lesson.stop();

@@ -9,7 +9,7 @@ Jogo de estratégia por turnos em 3D que roda no navegador. Você tem 5 dias par
 - O compilador pega o que LLM costuma esquecer. Ao criar uma batalha nova, ele aponta os `match` que ficaram sem tratar.
 - As mensagens de erro dizem como corrigir, então o modelo se acerta sozinho.
 - Função que só lê não consegue alterar a partida. A previsão de ataques usa a mesma regra do turno real, sem risco de estragar nada.
-- Os testes ficam junto do código. São 102, só das regras.
+- Os testes ficam junto do código. São 110, só das regras.
 - Todas as regras viraram um wasm de 42 KB (gzip).
 
 ## O que foi ruim

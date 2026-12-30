@@ -250,7 +250,7 @@ export function createWorld({ cols, rows, base, count }, canvas) {
       else { p=mat2(cos(spin),-sin(spin),sin(spin),cos(spin))*p; p.y/=max(.25,abs(cos(spin*.7))); if(length(vec2(p.x*1.1,p.y*2.3))>.45) discard; c=mix(vec3(.72,.3,.1),vec3(.85,.62,.16),kind); gl_FragColor=vec4(c*(1.-night*.7),a); }
       ${FINISH}}`,
   })); drift.frustumCulled = false; drift.renderOrder = 7; drift.visible = false; scene.add(drift);
-  let sky = 'clear', wet = 0, blow = 0, omen = 0, omenGoal = 0;
+  let sky = 'clear', haze = 0, sink = 0, sinkGoal = 0, bridges = null, fallen = new Map(), wet = 0, blow = 0, omen = 0, omenGoal = 0;
 
   let world = null, map = null, tops = null, caps = null, trees = new Map(), veins = null;
   const dummy = new THREE.Object3D(), color = new THREE.Color(), other = new THREE.Color();
@@ -263,7 +263,7 @@ export function createWorld({ cols, rows, base, count }, canvas) {
     villages.forEach((v, i) => { const s = sides[i]; razed = null; v.panes.visible = v.cloth.visible = true; v.hall.rotation.set(0, 0, 0); v.hall.position.y = 0; v.level = 0; v.village.visible = !!s; if (!s) return; v.cell = s.cell; v.hall.geometry = halls[s.host][0]; v.panes.geometry = halls[s.host][1]; v.cloth.position.set(...LANDS[s.host].flagAt); v.cloth.material.color.set(s.color ?? LANDS[s.host].flag); });
     gate.visible = !!gated;
     map = { ...newMap, tiles: newMap.tiles.slice() };
-    trees = new Map(); veins = null; settled = performance.now() + 2500;
+    trees = new Map(); veins = null; bridges = null; fallen = new Map(); sink = sinkGoal = 0; settled = performance.now() + 2500;
     if (world) { scene.remove(world); world.traverse((o) => o.isInstancedMesh && o.dispose()); }
     world = new THREE.Group();
     let s = seed * 7919 + 13;
@@ -351,7 +351,7 @@ export function createWorld({ cols, rows, base, count }, canvas) {
       });
       m.userData.decor = DECOR.has(kind); m.visible = !m.userData.decor || gfx.details;
       if (TREES.has(kind)) list.forEach((at, k) => { if (map.tiles[at[6]] === T.FOREST) trees.set(at[6], [...(trees.get(at[6]) ?? []), [m, k, at]]); });
-      if (kind === 'gold') veins = [m, list];
+      if (kind === 'gold') veins = [m, list]; if (kind === 'bridge') bridges = m;
       m.receiveShadow = true; m.castShadow = !['tuft', 'flower', 'lily', 'mushroom', 'wheat', 'fence', 'reed'].includes(kind);
       world.add(m);
     }
@@ -396,15 +396,18 @@ export function createWorld({ cols, rows, base, count }, canvas) {
   function setTiles(tiles) {
     for (let i = 0; i < count; i++) {
       if (map.tiles[i] === tiles[i]) continue;
+      // Rocks that close a pass, and may open again when a turn is watched from the start.
+      if (tiles[i] === T.PEAK) { const m = new THREE.Mesh(shapes.peak, still); place(i, m.position); m.position.y -= .1; m.scale.setScalar(1.12); m.rotation.y = i; m.castShadow = m.receiveShadow = true; world.add(m); fallen.set(i, m); }
+      else if (fallen.has(i)) { world.remove(fallen.get(i)); fallen.delete(i); }
       map.tiles[i] = tiles[i];
       for (const [m, k] of trees.get(i) ?? []) { dummy.position.set(0, -9, 0); dummy.scale.setScalar(.0001); dummy.updateMatrix(); m.setMatrixAt(k, dummy.matrix); m.instanceMatrix.needsUpdate = true; }
       trees.delete(i);
       const k = caps.userData.cells.indexOf(i);
-      if (k >= 0) { caps.setColorAt(k, color.set(land.felled)); caps.instanceColor.needsUpdate = true; }
+      if (k >= 0) { caps.setColorAt(k, color.set(tiles[i] === T.PEAK ? '#8b8a78' : land.felled)); caps.instanceColor.needsUpdate = true; }
       redrawShadow = 3;
     }
   }
-  const topOf = (i) => tops[i] + (map.tiles[i] === T.BRIDGE ? .2 : 0);
+  const topOf = (i) => tops[i] + (map.tiles[i] === T.BRIDGE ? .2 - sinkGoal : 0);
   const place = (i, into = new THREE.Vector3()) => into.set(xOf(i), topOf(i), zOf(i));
   function mark(list) {
     marks.count = list.length;
@@ -453,6 +456,9 @@ export function createWorld({ cols, rows, base, count }, canvas) {
     bloom.strength = .22 + dark * .4;
     // Rain takes the colour out of the day; an eclipsed moon turns the night red.
     if (wet) { const grey = other.set('#8d9aa6').multiplyScalar(1 - dark * .75).clone(); skyU.top.value.lerp(grey, wet * .7); skyU.low.value.lerp(grey, wet * .7); scene.fog.color.lerp(grey, wet * .6); sun.intensity *= 1 - wet * .55; hemi.color.lerp(grey, wet * .35); cloudMat.color.lerp(grey, wet * .6); }
+    // A sandstorm closes the horizon.
+    scene.fog.near = 38 - 6 * haze; scene.fog.far = 95 - 18 * haze;
+    if (haze) { const sand = other.set('#d2a567').multiplyScalar(1 - dark * .78).clone(); skyU.top.value.lerp(sand, haze * .85); skyU.low.value.lerp(sand, haze * .85); scene.fog.color.lerp(sand, haze * .85); sun.intensity *= 1 - haze * .4; sun.color.lerp(sand, haze * .5); hemi.color.lerp(sand, haze * .55); cloudMat.color.lerp(sand, haze * .7); }
     if (omen) { const k = omen * dark; sun.color.lerp(other.set('#e0705c'), k * .62); hemi.color.lerp(other.set('#7a5080'), k * .4); skyU.top.value.lerp(other.set('#1a0610'), k * .8); skyU.low.value.lerp(other.set('#5a1a24'), k * .7); scene.fog.color.lerp(other.set('#5a1a24'), k * .6); mistColor.lerp(other.set('#4a2036'), k * .7); }
     redrawShadow = 2;
   }
@@ -516,10 +522,11 @@ export function createWorld({ cols, rows, base, count }, canvas) {
     const dt = real * pace; time.value += dt; if (gfx.motion) wind.value += dt; frames++;
     if (intro < 1) { intro = Math.min(1, intro + dt / 3.5); camera.position.lerpVectors(from, to, 1 - Math.pow(1 - intro, 3)); }
     if (film) playFilm(Math.min(.25, raw));
-    const rainy = gfx.weather && sky === 'rain' ? 1 : 0, windy = gfx.weather && (sky === 'leaves' || sky === 'dust') ? 1 : 0;
-    if (wet !== rainy || omen !== omenGoal) { const ease = (a, b) => (b > a ? Math.min(b, a + dt / 3) : Math.max(b, a - dt / 3)); wet = ease(wet, rainy); omen = ease(omen, omenGoal); if (hour === goal && (frames % 3 === 0 || (wet === rainy && omen === omenGoal))) light(); }
+    const rainy = gfx.weather && sky === 'rain' ? 1 : 0, windy = gfx.weather && (sky === 'leaves' || sky === 'dust' || sky === 'storm') ? 1 : 0, dusty = gfx.weather && sky === 'storm' ? 1 : 0;
+    if (sink !== sinkGoal) { sink = sinkGoal > sink ? Math.min(sinkGoal, sink + dt * .25) : Math.max(sinkGoal, sink - dt * .25); if (bridges) bridges.position.y = -sink; redrawShadow = 2; wake(); }
+    if (wet !== rainy || omen !== omenGoal || haze !== dusty) { const ease = (a, b) => (b > a ? Math.min(b, a + dt / 3) : Math.max(b, a - dt / 3)); wet = ease(wet, rainy); omen = ease(omen, omenGoal); haze = ease(haze, dusty); if (hour === goal && (frames % 3 === 0 || (wet === rainy && omen === omenGoal && haze === dusty))) light(); }
     if (blow !== windy) blow = windy > blow ? Math.min(windy, blow + dt / 3) : Math.max(windy, blow - dt / 3);
-    wetU.on.value = wet; driftU.on.value = blow; rain.visible = wet > 0; drift.visible = blow > 0; wetU.center.value.copy(controls.target); if (gfx.weather && !gfx.motion) wind.value += dt;
+    wetU.on.value = wet; driftU.on.value = blow * (1 + haze * .9); rain.visible = wet > 0; drift.visible = blow > 0; wetU.center.value.copy(controls.target); if (gfx.weather && !gfx.motion) wind.value += dt;
     if (hour !== goal) { hour = goal > hour ? Math.min(goal, hour + dt / 2.5) : Math.max(goal, hour - dt / 2.5); light(); }
     if (goTo) { step.copy(goTo).sub(controls.target).setY(0).multiplyScalar(Math.min(1, dt * 7)); controls.target.add(step); camera.position.add(step); if (step.length() < .002) goTo = null; }
     controls.target.x = THREE.MathUtils.clamp(controls.target.x, -20, 20); controls.target.z = THREE.MathUtils.clamp(controls.target.z, -10, 11); if (!film) controls.target.y = 0;
@@ -563,8 +570,10 @@ export function createWorld({ cols, rows, base, count }, canvas) {
     film: shootFilm, set onFilm(f) { onFilm = f; }, cut: stop, get filming() { return !!film && !film.over; },
     /// Time runs at `speed` for some real seconds.
     slow(speed, seconds) { if (gfx.moments) { pace = speed; paceFor = seconds; } },
-    /// 'clear', 'rain', 'leaves' or 'dust'; `now` skips the change.
-    setWeather(kind, now) { sky = kind; if (kind === 'dust' || kind === 'leaves') driftU.dust.value = kind === 'dust' ? 1 : 0; if (now) { wet = gfx.weather && kind === 'rain' ? 1 : 0; blow = 0; light(); } },
+    /// The river covers the bridges.
+    setFlood(on) { sinkGoal = on ? .42 : 0; },
+    /// 'clear', 'rain', 'leaves', 'dust' or 'storm'; `now` skips the change.
+    setWeather(kind, now) { sky = kind; if (kind === 'dust' || kind === 'leaves' || kind === 'storm') driftU.dust.value = kind === 'leaves' ? 0 : 1; if (now) { haze = gfx.weather && kind === 'storm' ? 1 : 0; wet = gfx.weather && kind === 'rain' ? 1 : 0; blow = 0; light(); } },
     get weather() { return sky; },
     setOmen(on, now) { omenGoal = on ? 1 : 0; if (now) { omen = omenGoal; light(); } },
     flyIn() { film = null; intro = 0; controls.target.set(-1, 0, 2.6); },

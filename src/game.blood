@@ -45,6 +45,11 @@ pub enum Event {
     /// Someone picks up the relic, or falls and leaves it behind.
     Take { unit: u64, cell: u64 }
     Drop { unit: u64, cell: u64 }
+    /// Fire reaches whoever stands in it.
+    Scorch { unit: u64, amount: u64 }
+    /// Someone gets to the stranded, or night does.
+    Rescue { unit: u64, cell: u64 }
+    Lost { cell: u64 }
 }
 
 /// What a unit would do if it were sent to a cell.
@@ -134,6 +139,10 @@ pub struct Game {
     pub bearer: u64 = 0
     /// Who knows where it lies: 1 for the first player, 2 for the second, 3 for both; see `search`.
     pub found: u8 = 0
+    /// Where people wait for help, or `NONE`; see `call_for_help`.
+    pub stranded: u64 = NONE
+    /// Woods on fire now, on the day of the dry wind.
+    pub fires: Vec<u64> = []
 }
 
 pub const NONE: u64 = 65535
@@ -204,6 +213,13 @@ pub const WHEELS: u64 = 3
 /// The eagle of a legion: damage spared to those near its bearer. The paiza: how much further they go.
 pub const EAGLE: u64 = 1
 pub const PASS: u64 = 2
+/// What a sandstorm takes from everyone's sight and from every shot.
+pub const DUST: u64 = 2
+pub const GUST: u64 = 1
+/// Damage to whoever is in the woods when they burn by themselves.
+pub const BLAZE: u64 = 3
+/// How many of the dead the stranded become when nobody comes.
+pub const FORSAKEN: u64 = 1
 /// How far the presence of a leader, or of one of the dead ones, is felt.
 pub const LEAD: u64 = 2
 
@@ -422,8 +438,9 @@ pub fn hall_limit(g: Game) -> u64 { (if g.mode == .Duel { DUEL_HP } else { HALL_
 /// Cells the player can see. High ground sees further, night hides more, and torches do not mind it.
 pub fn seen(g: Game) -> Vec<bool> {
     let night = is_night(g.turn)
+    let dust = if raging(g, .Gaugamela) { DUST } else { 0u64 }
     let clear = Vec.filled<bool>(alvorada.hex.COUNT, false)
-    look(mut clear, g.base, if night { 5 } else { 6 })
+    look(mut clear, g.base, (if night { 5u64 } else { 6u64 }) - dust)
     for u in g.units {
         if !undead(u.kind) && (g.mode != .Duel || u.owner == g.now) {
             let far: u64 = match u.kind {
@@ -431,7 +448,7 @@ pub fn seen(g: Game) -> Vec<bool> {
                 .Tower => if night { 5 } else { 6 },
                 _ => if night { 4 } else { 6 },
             }
-            look(mut clear, u.cell, if g.map.tiles[u.cell] == .Hill { far + 2 } else { far })
+            look(mut clear, u.cell, (if g.map.tiles[u.cell] == .Hill { far + 2 } else { far }) - (if u.kind == .Torch { 0 } else { dust }))
         }
     }
     clear
@@ -450,6 +467,162 @@ pub fn lit(g: Game, cell: u64) -> bool {
         if u.kind == .Torch && alvorada.hex.distance(cell, u.cell) <= LIGHT { return true }
     }
     false
+}
+
+/// The day something happens to the land, the third or the fourth; everyone is told the day before.
+pub fn event_day(g: Game) -> u64 { 3 + g.seed / 2 % 2 }
+priv fn today(turn: u64) -> u64 { (turn - 1) / TURNS_A_DAY + 1 }
+/// 0 before anyone knows, 1 once it is announced, 2 while it lasts, 3 after.
+pub fn event_stage(g: Game) -> u64 {
+    let day = today(g.turn)
+    let due = event_day(g)
+    if day + 1 < due { 0 } else if day < due { 1 } else if day == due { 2 } else { 3 }
+}
+priv fn raging(g: Game, land: Battle) -> bool { g.battle == land && event_stage(g) == 2 }
+/// The river goes down at nightfall: held any longer, the dead would all cross at once.
+priv fn flooded(g: Game) -> bool { raging(g, .Orleans) && !is_night(g.turn) }
+
+/// The pass that rocks will close at Yehuling: the northern or the southern one, and both in a duel.
+priv fn doomed(g: Game, cell: u64) -> bool {
+    if g.battle != .Yehuling || g.map.tiles[cell] != .Plain { return false }
+    let r = alvorada.hex.row(cell)
+    let c = alvorada.hex.col(cell)
+    let north = r >= 2 && r <= 3 && (g.mode == .Duel || g.seed % 2 == 0)
+    let south = r >= 11 && r <= 12 && (g.mode == .Duel || g.seed % 2 == 1)
+    if !north && !south || c < 8 || c > 17 { return false }
+    alvorada.map.in_pass(g.map.tiles, cell)
+}
+
+/// A fixed order among the cells of one map, with no pattern to the eye.
+priv fn lot(g: Game, cell: u64) -> u64 { (cell * 7919 + g.seed * 31) % 1009 }
+
+/// Where the woods will catch fire: always the same places while they stand, whatever else is cut.
+priv fn kindling(g: Game) -> Vec<u64> {
+    let first = NONE
+    let second = NONE
+    for cell in 0..alvorada.hex.COUNT {
+        let far = alvorada.hex.distance(cell, g.base) >= 5 && (g.mode != .Duel || alvorada.hex.distance(cell, g.idle.base) >= 5)
+        if !far || g.map.tiles[cell] != .Forest { continue }
+        if first == NONE || lot(g, cell) < lot(g, first) {
+            second = first
+            first = cell
+        } else if second == NONE || lot(g, cell) < lot(g, second) { second = cell }
+    }
+    if first == NONE { return [] }
+    // In a duel the same thing happens on both sides.
+    let other = if g.mode == .Duel { alvorada.map.mirror(first) } else { second }
+    if other == NONE || other == first || g.map.tiles[other] != .Forest { [first] } else { [first, other] }
+}
+
+/// What the event does to each cell: 1 where it will strike, 2 where it does now.
+pub fn omens(g: Game) -> Vec<u8> {
+    let marks = Vec.filled<u8>(alvorada.hex.COUNT, 0)
+    let stage = event_stage(g)
+    if stage == 0 { return marks }
+    if g.battle == .Orleans && (stage == 1 || flooded(g)) {
+        for cell in 0..alvorada.hex.COUNT { if g.map.tiles[cell] == .Bridge { marks[cell] = stage.to_u8() } }
+    }
+    if g.battle == .Yehuling { for cell in 0..alvorada.hex.COUNT { if doomed(g, cell) { marks[cell] = 1 } } }
+    if g.battle == .Camulodunum {
+        if stage == 1 { for cell in kindling(g) { marks[cell] = 1 } }
+        for cell in g.fires { marks[cell] = 2 }
+    }
+    marks
+}
+
+/// Rocks close the pass once nobody is in it; whoever stands there holds it open.
+priv fn rockfall(mut g: Game) {
+    if g.battle != .Yehuling || event_stage(g) < 2 { return }
+    let pass: Vec<u64> = [cell for cell in 0..alvorada.hex.COUNT if doomed(g, cell)]
+    for half in 0..2u64 {
+        let side: Vec<u64> = [cell for cell in pass if (alvorada.hex.row(cell) > 7) == (half == 1)]
+        let free = true
+        for cell in side { if cell == g.relic || index_at(g, cell) is .Some(_) { free = false } }
+        if free { for cell in side { g.map.tiles[cell] = .Peak } }
+    }
+}
+
+/// Woods next to `cell` catch fire.
+priv fn kindle(mut fires: Vec<u64>, g: Game, cell: u64) {
+    for dir in 0..6u64 {
+        if alvorada.hex.neighbor(cell, dir) is .Some(n) {
+            let known = false
+            for old in fires { if old == n { known = true } }
+            if g.map.tiles[n] == .Forest && !known { fires.push(n) }
+        }
+    }
+}
+
+/// What burns hurts whoever is in it, turns to open ground, and passes the fire on while the wind lasts.
+priv fn blaze(mut g: Game, mut log: Vec<Event>) {
+    if g.fires.len() == 0 { return }
+    let burning = g.fires.clone()
+    for cell in burning {
+        if index_at(g, cell) is .Some(i) {
+            let u = g.units[i]
+            log.push(.Scorch { unit: u.id, amount: BLAZE })
+            if u.hp > BLAZE { g.units[i].hp = u.hp - BLAZE } else { let _ = fell(mut g, u, mut log) }
+        }
+        if g.map.tiles[cell] == .Forest {
+            g.map.tiles[cell] = .Plain
+            g.map.gold[cell] = 0
+        }
+    }
+    let next: Vec<u64> = []
+    if raging(g, .Camulodunum) && g.turn % TURNS_A_DAY != 0 { for cell in burning { kindle(mut next, g, cell) } }
+    g.fires = next
+}
+
+/// People cut off in the field light a fire on the second day, and again on whichever of the third
+/// and the fourth has no event. They hold until nightfall.
+priv fn call_for_help(mut g: Game) {
+    let day = today(g.turn)
+    if (g.turn - 1) % TURNS_A_DAY == 0 && (day == 2 || day == 7 - event_day(g)) { g.stranded = field_spot(g, 131 + day, 7, 10) }
+}
+
+/// The free cells closest to a place, for `n` people to stand on.
+priv fn room_near(g: Game, place: u64, n: u64) -> Vec<u64> {
+    let spots: Vec<u64> = []
+    for far in 0..4u64 {
+        for cell in 0..alvorada.hex.COUNT {
+            if spots.len() < n && alvorada.hex.distance(cell, place) == far && alvorada.map.cost(g.map.tiles[cell]) is .Some(_) && index_at(g, cell) is .None { spots.push(cell) }
+        }
+    }
+    spots
+}
+
+/// Whoever gets beside the stranded brings them along: a soldier of the player's own kind and an archer.
+priv fn reach_out(mut g: Game, i: u64, mut log: Vec<Event>) {
+    let u = g.units[i]
+    if g.stranded == NONE || undead(u.kind) || alvorada.hex.distance(u.cell, g.stranded) > 1 { return }
+    let place = g.stranded
+    g.stranded = NONE
+    log.push(.Rescue { unit: u.id, cell: place })
+    let kinds: Vec<Kind> = [soldier_of(host_of(g, u.owner)), .Archer]
+    let spots = room_near(g, place, 2)
+    for k in 0..spots.len() {
+        if g.units.len() < MAX_UNITS {
+            let id = add_unit(mut g, kinds[k], spots[k])
+            let last = g.units.len() - 1
+            g.units[last].owner = u.owner
+            g.units[last].acted = true
+            log.push(.Spawn { unit: id, cell: spots[k] })
+        }
+    }
+}
+
+/// Night falls on the stranded, and they get up on the other side.
+priv fn forsake(mut g: Game, mut log: Vec<Event>) {
+    if g.stranded == NONE || !is_night(g.turn) { return }
+    let place = g.stranded
+    g.stranded = NONE
+    log.push(.Lost { cell: place })
+    for cell in room_near(g, place, FORSAKEN) {
+        if g.units.len() < MAX_UNITS {
+            let id = add_unit(mut g, .Zombie, cell)
+            log.push(.Spawn { unit: id, cell })
+        }
+    }
 }
 
 /// Whether a unit fights beside the relic of `land`, or carries it.
@@ -479,16 +652,19 @@ pub fn search(mut g: Game) {
 
 /// Where the relic lies at the start: out in the field, further than the first soldiers can see. In a duel it is
 /// off to one side of the gate, as long a walk from one hall as from the other.
-priv fn relic_spot(g: Game) -> u64 {
-    let rng = std.rand.seeded(g.seed * 107 + 11)
+priv fn relic_spot(g: Game) -> u64 { field_spot(g, 11, 11, 14) }
+
+/// Open ground from `near` to `limit` cells from the hall; in a duel, as fair to one side as to the other.
+priv fn field_spot(g: Game, salt: u64, near: u64, limit: u64) -> u64 {
+    let rng = std.rand.seeded(g.seed * 107 + salt)
     let walked = alvorada.map.reach(g.map.tiles, g.base, alvorada.map.FAR - 1)
     let far = if g.mode == .Duel { alvorada.map.reach(g.map.tiles, g.idle.base, alvorada.map.FAR - 1) } else { walked }
     let places: Vec<u64> = []
     for cell in 0..alvorada.hex.COUNT {
         let away = alvorada.hex.distance(cell, g.base)
         let ground = g.map.tiles[cell] == .Plain || g.mode == .Duel && g.map.tiles[cell] == .Forest
-        let open = ground && walked[cell] < alvorada.map.FAR && far[cell] < alvorada.map.FAR && index_at(g, cell) is .None
-        let fits = if g.mode == .Duel { alvorada.hex.distance(cell, alvorada.hex.at(11, 7)) > 1 && alvorada.hex.distance(cell, alvorada.hex.at(12, 7)) > 1 } else { away >= 11 && away <= 14 }
+        let open = ground && walked[cell] < alvorada.map.FAR && far[cell] < alvorada.map.FAR && index_at(g, cell) is .None && !doomed(g, cell) && (g.relic == NONE || alvorada.hex.distance(cell, g.relic) > 2)
+        let fits = if g.mode == .Duel { alvorada.hex.distance(cell, alvorada.hex.at(11, 7)) > 1 && alvorada.hex.distance(cell, alvorada.hex.at(12, 7)) > 1 } else { away >= near && away <= limit }
         if open && fits { places.push(cell) }
     }
     rng.shuffle(mut places)
@@ -617,6 +793,10 @@ priv fn foes(g: Game, me: Unit, toll: u64) -> Vec<u64> {
     for u in g.units {
         if hostile(g, me, u) { extra[u.cell] = toll }
     }
+    // Nobody steps onto a flooded bridge, though everyone still plans to cross it one day.
+    if toll == alvorada.map.FAR && flooded(g) {
+        for cell in 0..alvorada.hex.COUNT { if g.map.tiles[cell] == .Bridge { extra[cell] = toll } }
+    }
     extra
 }
 
@@ -649,8 +829,8 @@ priv fn can_stop(g: Game, walked: Vec<u64>, u: Unit, cell: u64) -> bool {
 
 /// How far a unit can strike from a cell; archers see further from a hill.
 priv fn range_from(g: Game, kind: Kind, cell: u64) -> u64 {
-    let range = stats(kind).range
-    if range > 1 && kind != .Phalanx && g.map.tiles[cell] == .Hill { range + 1 } else { range }
+    let range = stats(kind).range - (if stats(kind).range > 1 && kind != .Phalanx && raging(g, .Gaugamela) { GUST } else { 0 })
+    if stats(kind).range > 1 && kind != .Phalanx && g.map.tiles[cell] == .Hill { range + 1 } else { range }
 }
 
 /// The cheapest cell from which the unit can touch (or shoot, when `armed`) `target`.
@@ -758,6 +938,7 @@ priv fn step_to(mut g: Game, i: u64, dest: u64, walked: Vec<u64>, mut log: Vec<E
     }
     g.units[i] = u
     claim(mut g, i, mut log)
+    reach_out(mut g, i, mut log)
 }
 
 /// Forest shelters the target and a hill strengthens the attacker, by one point each.
@@ -1078,6 +1259,12 @@ pub fn cast(mut g: Game, slot: u64, mut log: Vec<Event>) -> bool {
                 if g.map.tiles[cell] == .Forest {
                     g.map.tiles[cell] = .Plain
                     g.map.gold[cell] = 0
+                    // On the day of the dry wind her fires do not stop there.
+                    if raging(g, .Camulodunum) {
+                        let fires = g.fires.clone()
+                        kindle(mut fires, g, cell)
+                        g.fires = fires
+                    }
                 }
             }
         }
@@ -1203,7 +1390,7 @@ pub fn can_place(g: Game, kind: Kind, cell: u64) -> bool {
     if !fields(g.host, kind) || leader(kind) || g.status != .Playing || g.gold < s.cost || g.wood < s.wood { return false }
     if index_at(g, cell) is .Some(_) || g.units.len() >= MAX_UNITS { return false }
     let tile = g.map.tiles[cell]
-    if building(kind) && (cell == g.relic || g.mode == .Duel && alvorada.map.is_gate(cell)) { return false }
+    if building(kind) && (cell == g.relic || cell == g.stranded || g.mode == .Duel && alvorada.map.is_gate(cell)) { return false }
     let near = alvorada.hex.distance(cell, g.base)
     if building(kind) {
         let ground = tile == .Plain || tile == .Hill || tile == .Bridge && kind == .Wall
@@ -1504,6 +1691,7 @@ priv fn world_turn(mut g: Game, mut log: Vec<Event>) {
             }
         }
     }
+    if g.status == .Playing { blaze(mut g, mut log) }
 }
 
 /// What will happen if the player ends the turn now; when two play, if the other does nothing more.
@@ -1526,7 +1714,10 @@ priv fn raise_between(mut g: Game, pairs: u64, mut log: Vec<Event>) {
     let graves: Vec<u64> = []
     for cell in 0..alvorada.hex.COUNT {
         let c = alvorada.hex.col(cell)
-        if c < 9 || c > 15 || alvorada.map.is_gate(cell) { continue }
+        // The army of relief at Alesia comes down the edges, not out of the middle.
+        let r = alvorada.hex.row(cell)
+        if raging(g, .Alesia) { if c < 6 || c > 18 || r > 1 && r + 2 < alvorada.hex.HEIGHT { continue } } else if c < 9 || c > 15 { continue }
+        if alvorada.map.is_gate(cell) { continue }
         let twin = alvorada.map.mirror(cell)
         let open = alvorada.map.cost(g.map.tiles[cell]) is .Some(_) && alvorada.map.cost(g.map.tiles[twin]) is .Some(_)
         if cell < twin && open && index_at(g, cell) is .None && index_at(g, twin) is .None { graves.push(cell) }
@@ -1561,7 +1752,10 @@ priv fn raise_horde(mut g: Game, count: u64, mut log: Vec<Event>) {
     if siege { rng.shuffle(mut outside) }
     for i in 0..std.num.min(count, graves.len()) {
         if g.units.len() < MAX_UNITS {
-            let cell = if siege && i % 2 == 1 && i / 2 < outside.len() { outside[i / 2] } else { graves[i] }
+            // On the day of the army of relief, all of them come from outside.
+            let relief = raging(g, .Alesia)
+            let k = if relief { i } else { i / 2 }
+            let cell = if siege && (relief || i % 2 == 1) && k < outside.len() { outside[k] } else { graves[i] }
             let kind = horde_kind(g.turn, i, g.battle)
             let id = add_unit(mut g, kind, cell)
             log.push(.Spawn { unit: id, cell })
@@ -1690,6 +1884,10 @@ pub fn end_turn(mut g: Game, mut log: Vec<Event>) -> bool {
     }
     if g.turn < LAST_TURN { g.turn += 1 }
     log.push(.Turn { turn: g.turn })
+    if raging(g, .Camulodunum) && (g.turn - 1) % TURNS_A_DAY == 0 { g.fires = kindling(g) }
+    rockfall(mut g)
+    call_for_help(mut g)
+    forsake(mut g, mut log)
     for i in 0..g.units.len() {
         let u = g.units[i]
         g.units[i].moved = false
