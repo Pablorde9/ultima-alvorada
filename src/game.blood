@@ -132,6 +132,8 @@ pub struct Game {
     /// Where the relic of the battle lies, or `NONE`, and who carries it, or 0; see `claim`.
     pub relic: u64 = NONE
     pub bearer: u64 = 0
+    /// Who knows where it lies: 1 for the first player, 2 for the second, 3 for both; see `search`.
+    pub found: u8 = 0
 }
 
 pub const NONE: u64 = 65535
@@ -466,7 +468,16 @@ priv fn claim(mut g: Game, i: u64, mut log: Vec<Event>) {
     log.push(.Take { unit: u.id, cell: u.cell })
 }
 
-/// Where the relic lies at the start: out in the field, some turns from the hall. In a duel it is
+/// The relic stays hidden until someone of a player's sees where it lies; then that player knows for good.
+pub fn search(mut g: Game) {
+    if g.relic == NONE { return }
+    for player in 0..2u8 {
+        let bit = player + 1
+        if g.found / bit % 2 == 0 && (player == 0 || g.mode != .Solo) && seen_by(g, player)[g.relic] { g.found += bit }
+    }
+}
+
+/// Where the relic lies at the start: out in the field, further than the first soldiers can see. In a duel it is
 /// off to one side of the gate, as long a walk from one hall as from the other.
 priv fn relic_spot(g: Game) -> u64 {
     let rng = std.rand.seeded(g.seed * 107 + 11)
@@ -477,7 +488,7 @@ priv fn relic_spot(g: Game) -> u64 {
         let away = alvorada.hex.distance(cell, g.base)
         let ground = g.map.tiles[cell] == .Plain || g.mode == .Duel && g.map.tiles[cell] == .Forest
         let open = ground && walked[cell] < alvorada.map.FAR && far[cell] < alvorada.map.FAR && index_at(g, cell) is .None
-        let fits = if g.mode == .Duel { alvorada.hex.distance(cell, alvorada.hex.at(11, 7)) > 1 && alvorada.hex.distance(cell, alvorada.hex.at(12, 7)) > 1 } else { away >= 9 && away <= 11 }
+        let fits = if g.mode == .Duel { alvorada.hex.distance(cell, alvorada.hex.at(11, 7)) > 1 && alvorada.hex.distance(cell, alvorada.hex.at(12, 7)) > 1 } else { away >= 11 && away <= 14 }
         if open && fits { places.push(cell) }
     }
     rng.shuffle(mut places)
@@ -535,6 +546,7 @@ pub fn start_match(seed: u64, easy: bool, battle: Battle, mode: Mode, first: Bat
         if g.units[i].kind == .Miner { g.units[i].order = nearest_source(g, g.units[i].cell, .Mine) }
     }
     g.relic = relic_spot(g)
+    search(mut g)
     g
 }
 
@@ -870,6 +882,8 @@ priv fn fell(mut g: Game, t: Unit, mut log: Vec<Event>) -> bool {
     if t.id == g.bearer {
         g.bearer = 0
         g.relic = t.cell
+        // In a duel the other side has to see it there.
+        g.found = if g.mode == .Duel { t.owner + 1 } else { 3 }
         log.push(.Drop { unit: t.id, cell: t.cell })
     }
     true

@@ -664,8 +664,8 @@ priv fn bot_turn(mut g: Game, fights: bool) {
             }
             // Anyone who can reach the king goes for him.
             for foe in g.units { if boss(foe.kind) && o.choice[foe.cell] == .Attack { goal = foe.cell } }
-            // By day, while it is quiet, the first soldier goes for the relic.
-            if goal == NONE && soldiers == 0 && !leader(u.kind) && g.relic != NONE && !is_night(g.turn) { goal = g.relic }
+            // By day, while it is quiet, the first soldier goes for the relic, once someone has seen it.
+            if goal == NONE && soldiers == 0 && !leader(u.kind) && g.relic != NONE && g.found / (g.now + 1) % 2 == 1 && !is_night(g.turn) { goal = g.relic }
             if goal == NONE && (g.mode != .Duel || !marches(g)) && alvorada.hex.distance(u.cell, g.base) > 3 { goal = g.base }
             // Four of them take the gate; with an army behind them, the rest go for the other hall.
             soldiers += 1
@@ -735,7 +735,9 @@ priv fn fight(first: Game, fights: bool) -> Game {
     while g.status == .Playing {
         turns += 1
         assert turns < 180
+        search(mut g)
         bot_turn(mut g, fights)
+        search(mut g)
         // In a duel the other hall can fall in the middle of a turn.
         if g.status != .Playing { break }
         let expected = forecast(g)
@@ -1037,4 +1039,40 @@ test "every map has its relic in a fair place" {
         }
     }
     assert lesson().relic == NONE
+}
+
+test "the relic is hidden until someone sees it, and each side of a duel looks for itself" {
+    let g = relic_field(.Orleans, [unit(1, .Sword, 3, 7)], 14, 7)
+    search(mut g)
+    assert g.found == 0
+    g.units[0].cell = alvorada.hex.at(9, 7)
+    search(mut g)
+    assert g.found == 1
+    // Once found, it stays on the map.
+    g.units[0].cell = alvorada.hex.at(3, 7)
+    search(mut g)
+    assert g.found == 1
+    let d = start_match(3, false, .Orleans, .Duel, .Orleans, .Alesia)
+    d.found = 0
+    let scout: u64 = 99
+    for i in 0..d.units.len() { if d.units[i].owner == 1 && d.units[i].kind == .Legionary { scout = i } }
+    let log: Vec<Event> = []
+    d.units[scout].cell = d.relic
+    search(mut d)
+    assert d.found / 2 == 1
+    // It falls with its bearer: their side knows where, and the other has to look.
+    d.found = 3
+    d.bearer = d.units[scout].id
+    d.relic = NONE
+    let fallen = d.units[scout]
+    assert fell(mut d, fallen, mut log) && d.found == 2 && d.relic == fallen.cell
+}
+
+test "nobody starts a match knowing where the relic is" {
+    for battle in [Battle.Orleans, .Gaugamela, .Alesia, .Yehuling, .Camulodunum] {
+        for seed in 1..41u64 {
+            assert start_at(seed, false, battle).found == 0
+            assert start_match(seed, false, battle, .Duel, battle, battle).found == 0
+        }
+    }
 }

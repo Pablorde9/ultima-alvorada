@@ -31,7 +31,7 @@ const HELP = (info) => [
   [['units', info.people[1]], 'Combate', 'Não há sorte. As setas vermelhas mostram quem será atacado, e com quanto dano, se você encerrar o turno agora.'],
   [['tiles', T.HILL], 'Terra alta', 'Subir gasta o turno inteiro, para você e para eles. De cima se causa mais dano e se enxerga mais longe.'],
   [['units', KIND.TORCH], 'Névoa', 'Esconde os mortos. Torres, tochas e terras altas mostram mais longe. À noite se vê menos, e eles correm mais.'],
-  [['relic', 0], info.relic.name, `${info.relic.what}. Um soldado pega ao parar em cima, e trabalhadores não pegam. Se quem carrega cair, ela fica no chão.`],
+  [['relic', 0], info.relic.name, `${info.relic.what}. Fica escondida até um dos seus enxergar. Um soldado pega ao parar em cima; trabalhadores não. Se quem carrega cair, ela fica no chão.`],
   [['units', info.leader], info.names[info.leader], `${info.gift} Tem três poderes. Se cair, volta para a sede ao amanhecer.`],
   [['units', info.foe], info.bossName, 'Chega ao entardecer do quinto dia. O sol só nasce quando ele cair.'],
 ];
@@ -180,6 +180,7 @@ async function start() {
     world.setWeather(kind, now); sound.setRain(kind === 'rain' && settings.now.weather); world.setOmen(!!info.omen && game.turn >= 29 && game.status === 'playing', now); return changed && kind === 'rain';
   }
   function numbers() {
+    if (game.relic >= 0 && !spotted[viewer]) { spotted[viewer] = true; if (!hud.quiet && !replaying) { const at = world.place(game.relic).clone(); hear('relic', at); units.pulse(at, '#ffd75e', 1.6); banner(`Relíquia encontrada: ${info.relic.name}\n${info.relic.what}`, 4.5); } }
     hud.bearer = game.bearer || -1; hud.relic = game.relic >= 0 ? { at: world.place(game.relic).clone(), name: info.relic.name } : null;
     hud.stamp++; hud.halls = (game.mode === MODE.DUEL ? game.camps : [game.camps[0]]).map((c, i) => ({ cell: c.base, hp: hp[i], max: c.hallMax, color: game.mode === MODE.DUEL ? TEAM[i] : null, foe: game.mode === MODE.DUEL && i !== viewer }));
     const hallHp = hp[ownHall()], duel = game.mode === MODE.DUEL;
@@ -275,6 +276,8 @@ async function start() {
     $('face').className = u && isFoe(u) ? 'foe' : ''; $('name').textContent = name; $('about').textContent = text;
     $('stats').innerHTML = numbers.map(([i, n, label]) => `<li title="${label}">${icon(i)}<span class="sr">${label}</span>${n}</li>`).join('');
   }
+  /// Whether each player was already told where the relic is.
+  let spotted = [false, false];
   let bannerTimer = 0;
   function banner(s, seconds = 2) { const [first, ...rest] = s.split('\n'); $('banner').firstElementChild.textContent = first; $('banner').lastElementChild.textContent = rest.join(' '); $('banner').classList.add('on'); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => $('banner').classList.remove('on'), seconds * 1000); }
 
@@ -361,10 +364,10 @@ async function start() {
     }
     if (me) units.rest(me);
   }
-  /// The relic changes hands. Everyone knows where it lies, so everyone hears of it.
+  /// The relic changes hands. Everyone hears who took it, but only those who can see the place know where it falls.
   async function prize(e) {
     const at = world.place(e.other).clone(), up = at.clone().setY(at.y + .7), u = units.get(e.unit), { name, the, what } = info.relic; hud.relic = null;
-    if (e.type === 'drop') { relic.lay(e.other); hud.relic = { at, name }; hear('relicFalls', at); units.burst(up, '#ffd75e', 18); hud.float(at.clone().setY(at.y - .9), 'A relíquia caiu', '#ffdf7e'); return; }
+    if (e.type === 'drop') { if (!seen[e.other]) return; relic.lay(e.other); hud.relic = { at, name }; hear('relicFalls', at); units.burst(up, '#ffd75e', 18); hud.float(at.clone().setY(at.y - .9), 'A relíquia caiu', '#ffdf7e'); return; }
     relic.carry(e.unit); hear('relic', at); units.burst(up, '#ffd75e', 34, 2.6); units.pulse(at, '#ffd75e', 1.4); if (u && !u.hidden) units.hop(u);
     const who = !u || isFoe(u) ? 'O rival' : isLeader(u.kind) ? wordsOf(u).names[u.kind] : people.who(u).name;
     banner(`${who} pegou ${the}\n${what}`, 4.5);
@@ -521,7 +524,7 @@ async function start() {
     seen = rules.seen(viewer); world.setSeen(seen, true); world.setHour(HOURS[phase(game.turn)], true);
     if (!net) people.open(game, isNew); life.build(game.map.tiles, open, game.seed, duel ? game.camps[0].host : battle); life.grow(game.camps[0].level); life.graves(people.fallen);
     if (duel) { far ??= createLife(world, game.camps[1].base, rules.count); far.set(settings.now); far.build(game.map.tiles, open, game.seed, game.camps[1].host); far.grow(game.camps[1].level); } else far?.clear();
-    weather(true); lastFilm = -9; mourned = -1;
+    weather(true); lastFilm = -9; mourned = -1; spotted = game.mode ? [0, 1].map((i) => rules.game(i).relic >= 0) : [game.relic >= 0, false];
     if (fly) world.flyIn();
   }
   function begin() { $('cover').hidden = true; $('game').hidden = false; hud.quiet = false; busy = false; refresh(); store(); }
@@ -646,7 +649,7 @@ async function start() {
   const powersOf = (b) => b.powers.map((p) => `<li>${icon(`p${p}`)}<span><b>${POWERS[p][0]}${POWERS[p][0].endsWith('!') ? '' : '.'}</b> ${POWERS[p][1]}.</span></li>`).join('');
   const RULES = {
     [MODE.COOP]: ['Juntos', 'Uma base, dois exércitos. Cada um tem seu comandante, seu ouro e sua madeira, e joga na sua vez. A sede, a visão e a derrota são dos dois. As hordas são maiores.'],
-    [MODE.DUEL]: ['Duelo', 'Duas bases em um campo espelhado, e os mortos contra todos. Vence quem derrubar a base do outro.\nNo meio fica o Portal dos Mortos: quem tiver gente nele, sozinho, manda todos eles contra o rival e não é atacado por eles.\nA relíquia da batalha fica no meio do caminho. Cada um só vê o que seu exército vê.'],
+    [MODE.DUEL]: ['Duelo', 'Duas bases em um campo espelhado, e os mortos contra todos. Vence quem derrubar a base do outro.\nNo meio fica o Portal dos Mortos: quem tiver gente nele, sozinho, manda todos eles contra o rival e não é atacado por eles.\nA relíquia da batalha está escondida entre as duas bases. Cada um só vê o que seu exército vê.'],
   };
   const HOW = { [MODE.COOP]: 'Os dois jogam neste computador, um de cada vez.', [MODE.DUEL]: 'Os dois jogam neste computador. Na troca de turno a tela se cobre, para ninguém espiar.' };
   /// Whether the other player is in another place.
@@ -659,7 +662,7 @@ async function start() {
     for (const c of document.querySelectorAll('#generals button, #lands button')) c.setAttribute('aria-pressed', +c.dataset.battle === id);
     for (const c of document.querySelectorAll('#teams .side button')) c.setAttribute('aria-pressed', team[c.dataset.player] === +c.dataset.battle);
     $('about-battle').innerHTML = pair ? `<h2>${RULES[mode][0]}</h2>${`${RULES[mode][1]}\n${remote ? 'Você recebe um link para mandar ao seu amigo. Você começa.' : HOW[mode]}`.split('\n').map((l) => `<p>${l}</p>`).join('')}`
-      : `<h2>${b.place}</h2><small>${b.when}</small>${b.story.split('\n').map((l) => `<p>${l}</p>`).join('')}<ul><li>${icon('rank')}<span>${b.gift}</span></li>${powersOf(b)}<li>${icon('relic')}<span><b>Relíquia: ${b.relic.name}.</b> ${b.relic.what}.</span></li></ul>`;
+      : `<h2>${b.place}</h2><small>${b.when}</small>${b.story.split('\n').map((l) => `<p>${l}</p>`).join('')}<ul><li>${icon('rank')}<span>${b.gift}</span></li>${powersOf(b)}<li>${icon('relic')}<span><b>Relíquia: ${b.relic.name}.</b> ${b.relic.what}. Está escondida longe da base.</span></li></ul>`;
   }
   function listBattles() {
     $('generals').innerHTML = ORDER.map((id) => `<button data-battle="${id}"><img src="${face(id)}" alt=""><b>${BATTLES[id].title}</b><small>${BATTLES[id].style}</small></button>`).join('');

@@ -170,6 +170,7 @@ priv fn save(g: alvorada.game.Game, mut b: [u8]) {
     // Zero means that there is no relic, as in matches saved before there were any.
     put(mut b, PAIR + 20, if g.relic == alvorada.game.NONE { 0 } else { g.relic + 1 })
     put(mut b, PAIR + 22, g.bearer)
+    b[PAIR + 24] = g.found
     let n = alvorada.hex.COUNT
     for i in 0..n {
         b[HEADER + i] = code(g.map.tiles[i])
@@ -248,6 +249,7 @@ priv fn load(b: [u8]) -> alvorada.game.Game {
         winner: b[PAIR + 2]
         relic: if get(b, PAIR + 20) == 0 { alvorada.game.NONE } else { get(b, PAIR + 20) - 1 }
         bearer: get(b, PAIR + 22)
+        found: b[PAIR + 24]
         host: battle(b[PAIR + 3])
         base: get(b, PAIR + 4)
         idle: alvorada.game.Camp {
@@ -380,7 +382,9 @@ pub fn targets(state: [u8], mut out: [u8]) {
 
 priv fn finish(done: bool, g: alvorada.game.Game, log: Vec<alvorada.game.Event>, mut state: [u8], mut events: [u8]) -> i32 {
     if !done { return -1 }
-    save(g, mut state)
+    let after = g.clone()
+    alvorada.game.search(mut after)
+    save(after, mut state)
     write_log(log, mut events).to_i32()
 }
 
