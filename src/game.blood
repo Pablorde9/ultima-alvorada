@@ -42,6 +42,9 @@ pub enum Event {
     Promote { unit: u64, rank: u64 }
     /// The turn goes to the other player.
     Pass { player: u64 }
+    /// Someone picks up the relic, or falls and leaves it behind.
+    Take { unit: u64, cell: u64 }
+    Drop { unit: u64, cell: u64 }
 }
 
 /// What a unit would do if it were sent to a cell.
@@ -126,6 +129,9 @@ pub struct Game {
     pub idle: Camp = Camp {}
     /// Who won a duel: 0, 1, or 2 for nobody.
     pub winner: u8 = 2
+    /// Where the relic of the battle lies, or `NONE`, and who carries it, or 0; see `claim`.
+    pub relic: u64 = NONE
+    pub bearer: u64 = 0
 }
 
 pub const NONE: u64 = 65535
@@ -187,6 +193,15 @@ pub const MEND: u64 = 5
 pub const STAKES: u64 = 2
 /// Damage to each of the dead caught between hammer and anvil.
 pub const CRUSH: u64 = 4
+/// The relics, one for each land. The sword of Fierbois: extra damage to the dead from its bearer.
+pub const SACRED: u64 = 3
+/// The head of the emperor: how close the dead must be to go after its bearer.
+pub const SCORN: u64 = 3
+/// The chariot of Darius: how much further its bearer goes.
+pub const WHEELS: u64 = 3
+/// The eagle of a legion: damage spared to those near its bearer. The paiza: how much further they go.
+pub const EAGLE: u64 = 1
+pub const PASS: u64 = 2
 /// How far the presence of a leader, or of one of the dead ones, is felt.
 pub const LEAD: u64 = 2
 
@@ -435,6 +450,51 @@ pub fn lit(g: Game, cell: u64) -> bool {
     false
 }
 
+/// Whether a unit fights beside the relic of `land`, or carries it.
+priv fn relic_near(g: Game, land: Battle, u: Unit) -> bool {
+    if g.battle != land || g.bearer == 0 || undead(u.kind) || building(u.kind) { return false }
+    let .Some(i) = index_of(g, g.bearer) else { return false }
+    !hostile(g, g.units[i], u) && alvorada.hex.distance(g.units[i].cell, u.cell) <= LEAD
+}
+
+/// Whoever stops where the relic lies takes it up, for as long as they live. Workers have their hands full.
+priv fn claim(mut g: Game, i: u64, mut log: Vec<Event>) {
+    let u = g.units[i]
+    if u.cell != g.relic || undead(u.kind) || building(u.kind) || u.kind == .Miner { return }
+    g.relic = NONE
+    g.bearer = u.id
+    log.push(.Take { unit: u.id, cell: u.cell })
+}
+
+/// Where the relic lies at the start: out in the field, some turns from the hall. In a duel it is
+/// off to one side of the gate, as long a walk from one hall as from the other.
+priv fn relic_spot(g: Game) -> u64 {
+    let rng = std.rand.seeded(g.seed * 107 + 11)
+    let walked = alvorada.map.reach(g.map.tiles, g.base, alvorada.map.FAR - 1)
+    let far = if g.mode == .Duel { alvorada.map.reach(g.map.tiles, g.idle.base, alvorada.map.FAR - 1) } else { walked }
+    let places: Vec<u64> = []
+    for cell in 0..alvorada.hex.COUNT {
+        let away = alvorada.hex.distance(cell, g.base)
+        let ground = g.map.tiles[cell] == .Plain || g.mode == .Duel && g.map.tiles[cell] == .Forest
+        let open = ground && walked[cell] < alvorada.map.FAR && far[cell] < alvorada.map.FAR && index_at(g, cell) is .None
+        let fits = if g.mode == .Duel { alvorada.hex.distance(cell, alvorada.hex.at(11, 7)) > 1 && alvorada.hex.distance(cell, alvorada.hex.at(12, 7)) > 1 } else { away >= 9 && away <= 11 }
+        if open && fits { places.push(cell) }
+    }
+    rng.shuffle(mut places)
+    let best = NONE
+    let least = alvorada.map.FAR
+    for cell in places {
+        // Fairness first; between equals, the shorter walk.
+        let gap = if walked[cell] > far[cell] { walked[cell] - far[cell] } else { far[cell] - walked[cell] }
+        let score = if g.mode == .Duel { std.num.min(60 * gap + walked[cell] / 3, alvorada.map.FAR - 1) } else { 0u64 }
+        if score < least {
+            least = score
+            best = cell
+        }
+    }
+    best
+}
+
 priv fn add_unit(mut g: Game, kind: Kind, cell: u64) -> u64 {
     let id = g.next_id
     g.next_id += 1
@@ -474,6 +534,7 @@ pub fn start_match(seed: u64, easy: bool, battle: Battle, mode: Mode, first: Bat
     for i in 0..g.units.len() {
         if g.units[i].kind == .Miner { g.units[i].order = nearest_source(g, g.units[i].cell, .Mine) }
     }
+    g.relic = relic_spot(g)
     g
 }
 
@@ -521,6 +582,8 @@ pub fn lesson() -> Game {
     let g = start(42, true)
     g.gold = 40
     g.wood = 30
+    // One thing at a time: the relics can wait.
+    g.relic = NONE
     let sword = g.units[2]
     let walked = walk(g, sword)
     // As far off as he can still strike, so that the first attack is also a walk.
@@ -549,7 +612,7 @@ priv fn speed(g: Game, u: Unit) -> u64 {
     if u.stunned && !undead(u.kind) { return 0 }
     if u.ride == 1 { return DASH }
     if u.ride == 0 && (u.moved || u.acted) { return 0 }
-    let base = stats(u.kind).move_points
+    let base = stats(u.kind).move_points + (if u.id == g.bearer && g.battle == .Gaugamela { WHEELS } else { 0 }) + (if relic_near(g, .Yehuling, u) { PASS } else { 0 })
     // Riders who set out from beside Genghis go further.
     if rider(u.kind) && u.kind != .Genghis {
         for khan in g.units { if khan.kind == .Genghis && !hostile(g, khan, u) && alvorada.hex.distance(khan.cell, u.cell) <= LEAD { return base + 2 } }
@@ -682,6 +745,7 @@ priv fn step_to(mut g: Game, i: u64, dest: u64, walked: Vec<u64>, mut log: Vec<E
         u.carry = 0
     }
     g.units[i] = u
+    claim(mut g, i, mut log)
 }
 
 /// Forest shelters the target and a hill strengthens the attacker, by one point each.
@@ -690,6 +754,7 @@ priv fn step_to(mut g: Game, i: u64, dest: u64, walked: Vec<u64>, mut log: Vec<E
 /// Caesar close by, or works beside a legionary, stop one too, and the testudo stops `COVER`.
 /// The dead near Vercingetorix strike one point harder, and those near Jiujin are one point harder to hurt.
 /// The wounded near Boudica strike harder, and so do warriors with enemies on two sides.
+/// The sword of Fierbois bites the dead, and a legion's eagle steadies those around it.
 /// Lancers finish off the wounded, and whoever was fooled into a chase is easy prey.
 pub fn damage(g: Game, attacker: Unit, target_cell: u64) -> u64 {
     let hill = if g.map.tiles[attacker.cell] == .Hill { 1u64 } else { 0u64 }
@@ -731,6 +796,8 @@ pub fn damage(g: Game, attacker: Unit, target_cell: u64) -> u64 {
             }
             shields += works + watched
         }
+        if undead(t.kind) && attacker.id == g.bearer && g.battle == .Orleans { spears += SACRED }
+        if relic_near(g, .Alesia, t) { shields += EAGLE }
         if t.guarded { shields += COVER }
         if t.blessed { shields += 1 }
         if t.furious { spears += RAGE }
@@ -800,6 +867,11 @@ priv fn fell(mut g: Game, t: Unit, mut log: Vec<Event>) -> bool {
     let left: Vec<Unit> = []
     for other in g.units { if other.id != t.id { left.push(other) } }
     g.units = left
+    if t.id == g.bearer {
+        g.bearer = 0
+        g.relic = t.cell
+        log.push(.Drop { unit: t.id, cell: t.cell })
+    }
     true
 }
 priv fn wait_of(g: Game, owner: u8, slot: u64) -> u64 { if owner == g.now { g.wait[slot] } else { g.idle.wait[slot] } }
@@ -1032,6 +1104,7 @@ pub fn cast(mut g: Game, slot: u64, mut log: Vec<Event>) -> bool {
         if relief_spot(g, me) is .Some(cell) {
             let id = add_unit(mut g, .Legionary, cell)
             log.push(.Spawn { unit: id, cell })
+            claim(mut g, g.units.len() - 1, mut log)
         }
         return true
     }
@@ -1116,7 +1189,7 @@ pub fn can_place(g: Game, kind: Kind, cell: u64) -> bool {
     if !fields(g.host, kind) || leader(kind) || g.status != .Playing || g.gold < s.cost || g.wood < s.wood { return false }
     if index_at(g, cell) is .Some(_) || g.units.len() >= MAX_UNITS { return false }
     let tile = g.map.tiles[cell]
-    if building(kind) && g.mode == .Duel && alvorada.map.is_gate(cell) { return false }
+    if building(kind) && (cell == g.relic || g.mode == .Duel && alvorada.map.is_gate(cell)) { return false }
     let near = alvorada.hex.distance(cell, g.base)
     if building(kind) {
         let ground = tile == .Plain || tile == .Hill || tile == .Bridge && kind == .Wall
@@ -1153,6 +1226,7 @@ pub fn place(mut g: Game, kind: Kind, cell: u64, mut log: Vec<Event>) -> bool {
     g.units[last].acted = true
     if kind == .Miner { g.units[last].order = nearest_source(g, cell, .Mine) }
     log.push(.Spawn { unit: id, cell })
+    claim(mut g, last, mut log)
     true
 }
 
@@ -1329,6 +1403,7 @@ priv fn zombie_turn(mut g: Game, id: u64, mut log: Vec<Event>) {
     if u.lured == 2 {
         if caller(g, u) is .Some(khan) { chase(mut g, id, khan, walked, mut log); return }
     }
+    if scorned(g, u) is .Some(bearer) { chase(mut g, id, bearer, walked, mut log); return }
     if beside(g, walked, u, hall, true) is .Some(at) {
         step_to(mut g, i, at, walked, mut log)
         hit_hall(mut g, g.units[i], hall, 0, mut log)
@@ -1345,6 +1420,14 @@ priv fn zombie_turn(mut g: Game, id: u64, mut log: Vec<Event>) {
     }
 }
 
+/// Whoever carries the emperor's head, when close enough for one of the dead to forget all else.
+priv fn scorned(g: Game, u: Unit) -> Option<Unit> {
+    if g.battle != .Camulodunum || g.bearer == 0 { return .None }
+    let .Some(i) = index_of(g, g.bearer) else { return .None }
+    let near = alvorada.hex.distance(g.units[i].cell, u.cell) <= SCORN
+    if near && g.units[i].owner != gate_holder(g) { .Some(g.units[i]) } else { .None }
+}
+
 /// The Genghis closest to one of the fooled.
 priv fn caller(g: Game, u: Unit) -> Option<Unit> {
     let best: Option<Unit> = .None
@@ -1359,7 +1442,7 @@ priv fn caller(g: Game, u: Unit) -> Option<Unit> {
     best
 }
 
-/// Fooled by the feigned retreat, it goes after Genghis and forgets everything else.
+/// Fooled by the feigned retreat, or by the emperor's head, it goes after one person and forgets everything else.
 priv fn chase(mut g: Game, id: u64, khan: Unit, walked: Vec<u64>, mut log: Vec<Event>) {
     let .Some(i) = index_of(g, id) else { return }
     let u = g.units[i]
@@ -1524,6 +1607,7 @@ priv fn commander_returns(mut g: Game, mut log: Vec<Event>) {
             if chief(g) is .None && index_at(g, cell) is .None && g.units.len() < MAX_UNITS {
                 let id = add_unit(mut g, leader_of(g.host), cell)
                 log.push(.Spawn { unit: id, cell })
+                claim(mut g, g.units.len() - 1, mut log)
             }
         }
     }

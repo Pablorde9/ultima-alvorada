@@ -167,6 +167,9 @@ priv fn save(g: alvorada.game.Game, mut b: [u8]) {
     put(mut b, PAIR + 14, g.idle.kills)
     b[PAIR + 16] = g.idle.hall.to_u8()
     for i in 0..3u64 { b[PAIR + 17 + i] = g.idle.wait[i].to_u8() }
+    // Zero means that there is no relic, as in matches saved before there were any.
+    put(mut b, PAIR + 20, if g.relic == alvorada.game.NONE { 0 } else { g.relic + 1 })
+    put(mut b, PAIR + 22, g.bearer)
     let n = alvorada.hex.COUNT
     for i in 0..n {
         b[HEADER + i] = code(g.map.tiles[i])
@@ -243,6 +246,8 @@ priv fn load(b: [u8]) -> alvorada.game.Game {
         mode: mode(b[PAIR])
         now: b[PAIR + 1]
         winner: b[PAIR + 2]
+        relic: if get(b, PAIR + 20) == 0 { alvorada.game.NONE } else { get(b, PAIR + 20) - 1 }
+        bearer: get(b, PAIR + 22)
         host: battle(b[PAIR + 3])
         base: get(b, PAIR + 4)
         idle: alvorada.game.Camp {
@@ -275,6 +280,8 @@ priv fn write_log(log: Vec<alvorada.game.Event>, mut out: [u8]) -> u32 {
             .Cast { unit, power } => (10, power, unit, 0),
             .Promote { unit, rank } => (11, rank, unit, 0),
             .Pass { player } => (12, 0, 0, player),
+            .Take { unit, cell } => (13, 0, unit, cell),
+            .Drop { unit, cell } => (14, 0, unit, cell),
         }
         let at = 8 * i
         out[at] = what
@@ -476,6 +483,7 @@ test "a match survives the trip through bytes" {
     assert order(mut bytes, 1, mut events) == 0
     for _ in 0..9u64 { assert end_turn(mut bytes, mut events) > 0 }
     let g = load(bytes)
+    assert g.relic != alvorada.game.NONE || g.bearer != 0
     assert g.seed == 70000 && g.easy && g.battle == .Gaugamela && g.turn == 10
     // Only the slots of living units carry meaning.
     save(g, mut again)

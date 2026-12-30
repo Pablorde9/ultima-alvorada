@@ -11,6 +11,7 @@ import { takePortraits } from './portraits.js';
 import { createSound } from './sound.js';
 import { createPeople } from './people.js';
 import { createLife } from './life.js';
+import { createRelic } from './relic.js';
 import { book, codeOf, createLink, createRoom, markOf, newToken } from './online.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,6 +31,7 @@ const HELP = (info) => [
   [['units', info.people[1]], 'Combate', 'Não há sorte. As setas vermelhas mostram quem será atacado, e com quanto dano, se você encerrar o turno agora.'],
   [['tiles', T.HILL], 'Terra alta', 'Subir gasta o turno inteiro, para você e para eles. De cima se causa mais dano e se enxerga mais longe.'],
   [['units', KIND.TORCH], 'Névoa', 'Esconde os mortos. Torres, tochas e terras altas mostram mais longe. À noite se vê menos, e eles correm mais.'],
+  [['relic', 0], info.relic.name, `${info.relic.what}. Um soldado pega ao parar em cima, e trabalhadores não pegam. Se quem carrega cair, ela fica no chão.`],
   [['units', info.leader], info.names[info.leader], `${info.gift} Tem três poderes. Se cair, volta para a sede ao amanhecer.`],
   [['units', info.foe], info.bossName, 'Chega ao entardecer do quinto dia. O sol só nasce quando ele cair.'],
 ];
@@ -48,6 +50,7 @@ async function start() {
   const world = createWorld(rules, $('view'));
   const units = createUnits(world, rules.stats);
   const hud = createHud(world, units, $('marks'));
+  const relic = createRelic(world, units);
   const people = createPeople(), life = createLife(world, rules.base, rules.count); let far = null;
   /// Whose eyes the screen shows; when two share the computer this follows the turn.
   let viewer = 0;
@@ -115,7 +118,7 @@ async function start() {
   function setCamp(host) {
     if (armed === host * 10 + battle) return;
     armed = host * 10 + battle; camp = BATTLES[host]; makeOrders();
-    $('help').innerHTML = HELP({ ...camp, foe: info.foe, bossName: info.bossName }).map(([[table, i], name, text]) => `<div><img src="${(isBoss(i) && table === 'units' ? pictures : table === 'units' ? album(host) : pictures)[table][i]}" alt=""><p><b>${name}.</b> ${text}</p></div>`).join('');
+    $('help').innerHTML = HELP({ ...camp, relic: info.relic, foe: info.foe, bossName: info.bossName }).map(([[table, i], name, text]) => `<div><img src="${(isBoss(i) && table === 'units' ? pictures : table === 'units' ? album(host) : pictures)[table][i]}" alt=""><p><b>${name}.</b> ${text}</p></div>`).join('');
   }
   tip($('auto'), () => ['Trabalho automático (A)', 'Ligado, ele colhe e entrega sozinho todos os turnos.', '']);
 
@@ -153,7 +156,7 @@ async function start() {
   function refresh() {
     readGame(); seen = rules.seen(viewer); world.setSeen(seen);
     hp = game.camps.map((c) => c.hall);
-    units.sync(game.units); for (const u of units.all.values()) u.hidden = !shown(u); world.setTiles(game.map.tiles); game.camps.forEach((c, i) => world.setHall(c.level, i)); if (game.mode === MODE.DUEL) world.setGate(game.holder < 2 ? TEAM[game.holder] : '#8a5cff'); world.setGold(game.map.gold); world.setOccupied(new Set(game.units.filter(shown).map((u) => u.cell)));
+    units.sync(game.units); relic.dress(battle); relic.sync(game); for (const u of units.all.values()) u.hidden = !shown(u); world.setTiles(game.map.tiles); game.camps.forEach((c, i) => world.setHall(c.level, i)); if (game.mode === MODE.DUEL) world.setGate(game.holder < 2 ? TEAM[game.holder] : '#8a5cff'); world.setGold(game.map.gold); world.setOccupied(new Set(game.units.filter(shown).map((u) => u.cell)));
     const standing = game.units.filter(shown).map((u) => world.place(u.cell).clone()), foes = game.units.filter((u) => isFoe(u) && shown(u));
     for (const [l, c] of [[life, game.camps[0]], ...(game.mode === MODE.DUEL && far ? [[far, game.camps[1]]] : [])]) { const at = world.place(c.base).clone(); l.grow(c.level); l.look(standing, foes.some((u) => world.place(u.cell).distanceTo(at) < 7.5), phase(game.turn) > 3); }
     if (!game.units.some((u) => u.id === selected && shown(u))) selected = -1;
@@ -177,6 +180,7 @@ async function start() {
     world.setWeather(kind, now); sound.setRain(kind === 'rain' && settings.now.weather); world.setOmen(!!info.omen && game.turn >= 29 && game.status === 'playing', now); return changed && kind === 'rain';
   }
   function numbers() {
+    hud.bearer = game.bearer || -1; hud.relic = game.relic >= 0 ? { at: world.place(game.relic).clone(), name: info.relic.name } : null;
     hud.stamp++; hud.halls = (game.mode === MODE.DUEL ? game.camps : [game.camps[0]]).map((c, i) => ({ cell: c.base, hp: hp[i], max: c.hallMax, color: game.mode === MODE.DUEL ? TEAM[i] : null, foe: game.mode === MODE.DUEL && i !== viewer }));
     const hallHp = hp[ownHall()], duel = game.mode === MODE.DUEL;
     const p = phase(game.turn);
@@ -249,11 +253,12 @@ async function start() {
       picture = album(u.host).units[u.kind]; name = `${words.names[u.kind]} ${rankName(u.kind, rankOf(u), u.host)}`; meter($('life'), u.hp, u.maxHp, foe ? 'foe' : side(u.kind) === SIDE.BUILDING ? 'stone' : '');
       if (isPerson(u)) { const p = people.who(u); job = name; name = p.name; quirk = game.mode ? `${playerName(u.owner)}. ${p.quirk}` : p.quirk; if (p.kills) numbers.push(['skull', p.kills, 'Mortos derrotados']); }
       if (s.damage) numbers.push(['damage', s.damage + edge + rankOf(u), 'Dano']);
-      if (s.move) numbers.push(['move', s.move + (foe && phase(game.turn) > 3 ? 2 : 0), 'Movimento']);
+      if (s.move) numbers.push(['move', s.move + (foe && phase(game.turn) > 3 ? 2 : 0) + (u.id === game.bearer ? { 1: 3, 3: 2 }[battle] ?? 0 : 0), 'Movimento']);
       if (s.range > 1) numbers.push(['range', s.range, 'Alcance']);
       if (side(u.kind) === SIDE.PEOPLE && u.kind !== KIND.WORKER) numbers.push(['rank', u.xp >= 9 ? 'máx.' : `${u.xp}/${u.xp >= 4 ? 9 : 4}`, 'Experiência para a próxima patente']);
       if (u.carry) numbers.push([u.wood ? 'wood' : 'gold', u.carry, 'Carregando']);
       text = u.stunned ? isUndead(u.kind) ? 'Atordoado: perde o próximo turno.' : 'Atordoado: não pode andar no próximo turno.' : u.lured > 1 ? (isUndead(u.kind) ? 'Caiu na retirada fingida: vai perseguir Gêngis e esquecer o resto.' : 'Caiu na retirada fingida: sofre 2 a mais de dano no próximo turno.') : u.lured ? 'Espalhado depois da perseguição: sofre 2 a mais de dano neste turno.' : u.blessed ? 'Sob o estandarte: causa 1 a mais e sofre 1 a menos de dano até o próximo turno.' : u.furious ? 'Em fúria: causa 2 a mais e sofre 2 a mais de dano até o próximo turno.' : words.about[u.kind];
+      if (u.id === game.bearer) text = `Carrega ${info.relic.the}. ${info.relic.what}.`;
     } else {
       const cell = hovered >= 0 && game.map.tiles[hovered] !== T.VOID ? hovered : game.base, t = game.map.tiles[cell];
       picture = pictures.tiles[t]; [name, text] = TILE[t]; const whose = game.camps[hallOf(cell)]; if (t === T.BASE) { name = BATTLES[whose.host].base; if (game.mode === MODE.DUEL) text = hallOf(cell) === viewer ? 'Se ela cair, você perde. Seus feridos ao lado recuperam 2 de vida por turno.' : 'Derrube-a para vencer o duelo.'; picture = album(whose.host).tiles[t]; }
@@ -262,7 +267,8 @@ async function start() {
       if (t === T.FOREST) numbers.push(['wood', game.map.gold[cell], 'Madeira restante']);
       if (t === T.BASE) { name += ` ${['I', 'II', 'III'][whose.level - 1]}`; meter($('life'), hp[hallOf(cell)], whose.hallMax, 'stone'); }
       if (!seen[cell] && t !== T.BASE) text = game.mode === MODE.DUEL ? 'Na névoa: pode haver mortos ou soldados do rival aqui.' : 'Na névoa: pode haver mortos aqui.';
-      const here = people.fallen.filter((f) => f.cell === cell); if (here.length) quirk = here.slice(-3).map((f) => `Aqui descansa ${f.name}, ${(BATTLES[f.host] ?? info).names[f.kind].toLowerCase()}. Caiu ${f.night ? 'na noite' : 'no dia'} ${f.day}.`).join(' ');
+      if (cell === game.relic) { name = info.relic.name; picture = pictures.relic[0]; text = `${info.relic.what}. Pare um soldado aqui para pegar.`; numbers = []; quirk = info.relic.story; }
+      const here = cell === game.relic ? [] : people.fallen.filter((f) => f.cell === cell); if (here.length) quirk = here.slice(-3).map((f) => `Aqui descansa ${f.name}, ${(BATTLES[f.host] ?? info).names[f.kind].toLowerCase()}. Caiu ${f.night ? 'na noite' : 'no dia'} ${f.day}.`).join(' ');
     }
     $('life').hidden = !u && game.map.tiles[hovered] !== T.BASE; $('job').textContent = job; $('quirk').textContent = quirk;
     if ($('face').src !== picture) $('face').src = picture;
@@ -316,6 +322,7 @@ async function start() {
       if (saved?.length) setTimeout(() => { const id = saved[0], at = id ? units.get(id)?.root.position : world.place(game.base); if (at) hud.float(at.clone().setY(at.y + 1.3), id ? 'Salvo por um triz!' : 'A sede foi salva!', '#ffd75e'); }, 700);
     }
     for (const e of group) {
+      if (e.type === 'take' || e.type === 'drop') { await prize(e); continue; }
       const u = units.get(e.unit) ?? me, victim = e.type === 'strike' ? units.get(e.other) : null;
       // What happens in the fog between others stays there.
       if (u?.hidden && e.type !== 'step' && e.type !== 'die' && e.type !== 'hall' && (!victim || victim.hidden) && (!isUndead(u.kind) || e.type === 'strike')) { if (victim) victim.hp = Math.max(0, victim.hp - e.amount); continue; }
@@ -353,6 +360,14 @@ async function start() {
       if (e.type === 'heal' && u) { hear('heal', u.root.position); u.hp += e.amount; hud.float(u.root.position, `+${e.amount}`, '#8cf08a'); }
     }
     if (me) units.rest(me);
+  }
+  /// The relic changes hands. Everyone knows where it lies, so everyone hears of it.
+  async function prize(e) {
+    const at = world.place(e.other).clone(), up = at.clone().setY(at.y + .7), u = units.get(e.unit), { name, the, what } = info.relic; hud.relic = null;
+    if (e.type === 'drop') { relic.lay(e.other); hud.relic = { at, name }; hear('relicFalls', at); units.burst(up, '#ffd75e', 18); hud.float(at.clone().setY(at.y - .9), 'A relíquia caiu', '#ffdf7e'); return; }
+    relic.carry(e.unit); hear('relic', at); units.burst(up, '#ffd75e', 34, 2.6); units.pulse(at, '#ffd75e', 1.4); if (u && !u.hidden) units.hop(u);
+    const who = !u || isFoe(u) ? 'O rival' : isLeader(u.kind) ? wordsOf(u).names[u.kind] : people.who(u).name;
+    banner(`${who} pegou ${the}\n${what}`, 4.5);
   }
   // Consecutive events of one unit play as a group. Groups that touch the same unit or cell wait
   // for each other; the rest overlap, so a large horde still moves quickly.
@@ -631,7 +646,7 @@ async function start() {
   const powersOf = (b) => b.powers.map((p) => `<li>${icon(`p${p}`)}<span><b>${POWERS[p][0]}${POWERS[p][0].endsWith('!') ? '' : '.'}</b> ${POWERS[p][1]}.</span></li>`).join('');
   const RULES = {
     [MODE.COOP]: ['Juntos', 'Uma base, dois exércitos. Cada um tem seu comandante, seu ouro e sua madeira, e joga na sua vez. A sede, a visão e a derrota são dos dois. As hordas são maiores.'],
-    [MODE.DUEL]: ['Duelo', 'Duas bases em um campo espelhado, e os mortos contra todos. Vence quem derrubar a base do outro.\nNo meio fica o Portal dos Mortos: quem tiver gente nele, sozinho, manda todos eles contra o rival e não é atacado por eles.\nCada um só vê o que seu exército vê.'],
+    [MODE.DUEL]: ['Duelo', 'Duas bases em um campo espelhado, e os mortos contra todos. Vence quem derrubar a base do outro.\nNo meio fica o Portal dos Mortos: quem tiver gente nele, sozinho, manda todos eles contra o rival e não é atacado por eles.\nA relíquia da batalha fica no meio do caminho. Cada um só vê o que seu exército vê.'],
   };
   const HOW = { [MODE.COOP]: 'Os dois jogam neste computador, um de cada vez.', [MODE.DUEL]: 'Os dois jogam neste computador. Na troca de turno a tela se cobre, para ninguém espiar.' };
   /// Whether the other player is in another place.
@@ -644,7 +659,7 @@ async function start() {
     for (const c of document.querySelectorAll('#generals button, #lands button')) c.setAttribute('aria-pressed', +c.dataset.battle === id);
     for (const c of document.querySelectorAll('#teams .side button')) c.setAttribute('aria-pressed', team[c.dataset.player] === +c.dataset.battle);
     $('about-battle').innerHTML = pair ? `<h2>${RULES[mode][0]}</h2>${`${RULES[mode][1]}\n${remote ? 'Você recebe um link para mandar ao seu amigo. Você começa.' : HOW[mode]}`.split('\n').map((l) => `<p>${l}</p>`).join('')}`
-      : `<h2>${b.place}</h2><small>${b.when}</small>${b.story.split('\n').map((l) => `<p>${l}</p>`).join('')}<ul><li>${icon('rank')}<span>${b.gift}</span></li>${powersOf(b)}</ul>`;
+      : `<h2>${b.place}</h2><small>${b.when}</small>${b.story.split('\n').map((l) => `<p>${l}</p>`).join('')}<ul><li>${icon('rank')}<span>${b.gift}</span></li>${powersOf(b)}<li>${icon('relic')}<span><b>Relíquia: ${b.relic.name}.</b> ${b.relic.what}.</span></li></ul>`;
   }
   function listBattles() {
     $('generals').innerHTML = ORDER.map((id) => `<button data-battle="${id}"><img src="${face(id)}" alt=""><b>${BATTLES[id].title}</b><small>${BATTLES[id].style}</small></button>`).join('');

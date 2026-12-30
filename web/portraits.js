@@ -43,6 +43,8 @@ export function takePortraits(stats, battle = 0, only = null) {
   const mine = ground(land.mine, land.side); mine.add(mesh(models.mineRock()), mesh(models.crystals(), undefined, new THREE.MeshStandardMaterial({ color: '#ffb52e', emissive: '#ffb52e', emissiveIntensity: .4, flatShading: true })));
   const hall = new THREE.Group(); hall.add(mesh([models.townHall, models.temple, models.praetorium, models.khanTent, models.greatHouse][battle]()), mesh([models.townWindows, models.templeLight, models.praetoriumLight, models.khanLight, models.greatLight][battle](), undefined, glow('#ffd98a'))); hall.rotation.y = -.35;
   const tiles = [null, view(plain), view(forest, .25), view(hill), view(peak, .6), view(water), view(bridge, .1), view(mine, .1), shoot(hall, [0, 2.3, 5.3], [0, .95, 0])];
+  const prize = new THREE.Group(); prize.add(mesh(models.relics[battle]())); prize.rotation.y = .45;
+  const relic = [shoot(prize, [0, 1, 2.35], [0, .44, 0])];
   used.forEach((s) => s.dispose()); renderer.dispose(); renderer.forceContextLoss();
-  return { units, tiles };
+  return { units, tiles, relic };
 }

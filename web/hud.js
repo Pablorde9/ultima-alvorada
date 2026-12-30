@@ -48,6 +48,7 @@ export function createHud(world, units, canvas) {
       bar(x, y, 74, 8, hall.hp / hall.max, t ? t.damage / hall.max : 0, hall.color ?? '#f2b84b');
       if (t) badge(`−${t.damage}`, x, y - 18, hall.foe);
     }
+    if (hud.relic) { const [x, y] = over(hud.relic.at, 2.5); if (x > -80 && y > -20 && x < width + 80 && y < height + 20) text(hud.relic.name, x, y, 15, '#ffdf7e'); }
     for (const u of units.all.values()) {
       if (u.hidden) continue;
       const [x, y] = over(u.root.position, (1.1 + u.tall) * u.size), t = hud.threats.get(u.id);
@@ -62,6 +63,8 @@ export function createHud(world, units, canvas) {
       if (u.guarded) { const a = x + 28, b = y + 2; c.beginPath(); c.moveTo(a - 7, b - 7); c.lineTo(a + 7, b - 7); c.lineTo(a + 7, b + 2); c.quadraticCurveTo(a + 5, b + 8, a, b + 10); c.quadraticCurveTo(a - 5, b + 8, a - 7, b + 2); c.closePath(); c.fillStyle = '#c2272d'; c.strokeStyle = '#ffe2a0'; c.lineWidth = 1.8; c.fill(); c.stroke(); c.fillStyle = '#ffd75e'; c.beginPath(); c.arc(a, b, 2.4, 0, 7); c.fill(); }
       if (u.blessed) { const a = x + 28, b = y + 2; c.beginPath(); c.moveTo(a - 6, b + 11); c.lineTo(a - 6, b - 9); c.lineTo(a + 9, b - 4.5); c.lineTo(a - 6, b + 1); c.closePath(); c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = '#17222b'; c.stroke(); c.fillStyle = '#fffaf0'; c.fill(); c.lineWidth = 1.8; c.strokeStyle = '#e2b23c'; c.stroke(); }
       if (u.furious) { const a = x + 28, b = y + 1; c.beginPath(); c.moveTo(a, b - 11); c.quadraticCurveTo(a + 8, b - 3, a + 6, b + 4); c.quadraticCurveTo(a + 4, b + 9, a, b + 9); c.quadraticCurveTo(a - 5, b + 9, a - 6, b + 3); c.quadraticCurveTo(a - 6, b - 1, a - 3, b - 3); c.quadraticCurveTo(a - 1, b - 5, a, b - 11); c.closePath(); c.lineWidth = 3; c.strokeStyle = '#3a0f0a'; c.stroke(); c.fillStyle = '#ff5a2e'; c.fill(); c.fillStyle = '#ffd05a'; c.beginPath(); c.arc(a, b + 4, 2.6, 0, 7); c.fill(); }
+      // A gem for whoever carries the relic.
+      if (u.id === hud.bearer) { const a = x + 29, b = y - 13; c.beginPath(); for (const [i, j] of [[-5, -7], [5, -7], [9, -2], [0, 9], [-9, -2]]) c.lineTo(a + i, b + j); c.closePath(); c.lineJoin = 'round'; c.lineWidth = 4; c.strokeStyle = '#17222b'; c.stroke(); c.fillStyle = '#ffd34f'; c.fill(); c.beginPath(); c.moveTo(a - 8, b - 2); c.lineTo(a + 8, b - 2); c.lineWidth = 1.4; c.strokeStyle = '#8a5c12'; c.stroke(); }
       if (u.lured && !u.stunned) text(u.lured > 1 ? 'perseguindo' : 'espalhado', x, y + 15, 12, '#a9d4ff');
       if (u.stunned) text('atordoado', x, y + 15, 12, '#fff2a8');
     }
