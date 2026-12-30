@@ -143,6 +143,8 @@ pub struct Game {
     pub stranded: u64 = NONE
     /// Woods on fire now, on the day of the dry wind.
     pub fires: Vec<u64> = []
+    /// Cells with a road; people on it walk twice as far, the dead gain nothing.
+    pub roads: Vec<bool> = Vec.filled<bool>(alvorada.hex.COUNT, false)
 }
 
 pub const NONE: u64 = 65535
@@ -160,6 +162,8 @@ pub const KING_TURN: u64 = 28
 pub const KING_CALLS: u64 = 1
 /// How much larger hordes are for two, in tenths.
 pub const COOP_HORDE: u64 = 13
+/// Two armies of the dead at Alesia, the town's and the one outside: a larger horde, in tenths too.
+pub const SIEGE_HORDE: u64 = 12
 /// By power: none any more, let friends act again, dazzle the dead, the king's blow,
 /// the Companion charge, hammer and anvil, the testudo, the machines, the reserve,
 /// the feigned retreat, the volley, the spare horses, the banner, the miracle, the fury, and the fire.
@@ -233,9 +237,14 @@ pub fn powers(battle: Battle) -> Vec<u64> {
         .Camulodunum => [FURY, BURN, 2],
     }
 }
-pub const BASE_ARMY: u64 = 12
+pub const BASE_ARMY: u64 = 8
 pub const HOUSE_ROOM: u64 = 4
-pub const MAX_HOUSES: u64 = 3
+pub const MAX_HOUSES: u64 = 4
+/// Wood for each cell of a road.
+pub const ROAD: u64 = 2
+/// How far a tower watches over workers, and how much of each blow it spares them.
+pub const WATCH: u64 = 3
+pub const WARD: u64 = 2
 pub const MAX_LEVEL: u64 = 3
 pub const MAX_BUILDINGS: u64 = 40
 pub const MAX_UNITS: u64 = 160
@@ -256,7 +265,7 @@ pub fn stats(kind: Kind) -> Stats {
         .Brute => Stats { hp: 20, damage: 5, move_points: 2 },
         .Spitter => Stats { hp: 6, damage: 3, move_points: 3, range: 2 },
         .Wall => Stats { wood: 10, hp: 15 },
-        .Tower => Stats { cost: 20, wood: 20, hp: 15, damage: 3, range: 3 },
+        .Tower => Stats { cost: 10, wood: 20, hp: 20, damage: 5, range: 3 },
         .Barracks => Stats { cost: 20, wood: 20, hp: 15 },
         .House => Stats { wood: 20, hp: 10 },
         .Torch => Stats { wood: 10, hp: 5 },
@@ -367,8 +376,8 @@ pub fn horde(turn: u64, easy: bool) -> u64 {
     match (turn - 1) / TURNS_A_DAY {
         0 => if easy { 3 } else { 4 },
         1 => if easy { 4 } else { 6 },
-        2 => if easy { 6 } else { 9 },
-        3 => if easy { 8 } else { 12 },
+        2 => if easy { 6 } else { 11 },
+        3 => if easy { 8 } else { 17 },
         _ => if easy { 6 } else { 9 },
     }
 }
@@ -538,7 +547,12 @@ priv fn rockfall(mut g: Game) {
         let side: Vec<u64> = [cell for cell in pass if (alvorada.hex.row(cell) > 7) == (half == 1)]
         let free = true
         for cell in side { if cell == g.relic || index_at(g, cell) is .Some(_) { free = false } }
-        if free { for cell in side { g.map.tiles[cell] = .Peak } }
+        if free {
+            for cell in side {
+                g.map.tiles[cell] = .Peak
+                g.roads[cell] = false
+            }
+        }
     }
 }
 
@@ -819,7 +833,62 @@ priv fn speed(g: Game, u: Unit) -> u64 {
 
 /// Where a unit can walk this turn. It passes through friends but cannot stop on them.
 priv fn walk(g: Game, u: Unit) -> Vec<u64> {
+    if !undead(u.kind) && any_road(g) { return alvorada.map.turn_by_road(g.map.tiles, u.cell, speed(g, u), foes(g, u, alvorada.map.FAR), g.roads) }
     alvorada.map.one_turn(g.map.tiles, u.cell, speed(g, u), foes(g, u, alvorada.map.FAR))
+}
+
+priv fn any_road(g: Game) -> bool {
+    for paved in g.roads { if paved { return true } }
+    false
+}
+
+/// How far each cell is for whoever lays a road from the hall. It goes around buildings, except walls,
+/// which open for their own people.
+priv fn survey(g: Game) -> Vec<u64> {
+    let closed = Vec.filled<bool>(alvorada.hex.COUNT, false)
+    for u in g.units { if building(u.kind) && (u.kind != .Wall || g.mode == .Duel && u.owner != g.now) { closed[u.cell] = true } }
+    alvorada.map.survey(g.map.tiles, g.base, closed, g.roads)
+}
+
+/// The cells still to pave between the hall and a mine or forest; none when it is linked or out of reach.
+priv fn unpaved(g: Game, far: Vec<u64>, goal: u64) -> Vec<u64> {
+    let cells: Vec<u64> = []
+    if g.map.gold[goal] == 0 { return cells }
+    let here = goal
+    let least = alvorada.map.FAR
+    while here != g.base {
+        let next = NONE
+        for dir in 0..6u64 {
+            if alvorada.hex.neighbor(here, dir) is .Some(n) {
+                if far[n] < least {
+                    least = far[n]
+                    next = n
+                }
+            }
+        }
+        if next == NONE { return [] }
+        here = next
+        if here != g.base && !g.roads[here] { cells.push(here) }
+    }
+    cells
+}
+
+/// Where a road to `goal` would still have to be laid.
+pub fn route(g: Game, goal: u64) -> Vec<u64> { unpaved(g, survey(g), goal) }
+
+/// Wood for a road to each mine and forest; 0 where none is needed or none can go.
+pub fn road_prices(g: Game) -> Vec<u64> {
+    let far = survey(g)
+    [unpaved(g, far, cell).len() * ROAD for cell in 0..alvorada.hex.COUNT]
+}
+
+/// Lays a road from the hall to a mine or forest.
+pub fn pave(mut g: Game, goal: u64) -> bool {
+    let cells = route(g, goal)
+    if g.status != .Playing || cells.len() == 0 || g.wood < cells.len() * ROAD { return false }
+    g.wood -= cells.len() * ROAD
+    for cell in cells { g.roads[cell] = true }
+    true
 }
 
 priv fn can_stop(g: Game, walked: Vec<u64>, u: Unit, cell: u64) -> bool {
@@ -917,11 +986,14 @@ priv fn step_to(mut g: Game, i: u64, dest: u64, walked: Vec<u64>, mut log: Vec<E
             let next = here
             for dir in 0..6u64 {
                 if alvorada.hex.neighbor(here, dir) is .Some(n) {
-                    // A climb only ever starts where the turn did.
-                    let open = n == u.cell || !alvorada.map.climbs(g.map.tiles, n, here)
+                    // A climb only ever starts where the turn did, except along a road.
+                    let paved = !undead(u.kind) && g.roads[n] && g.roads[here]
+                    let open = n == u.cell || paved || !alvorada.map.climbs(g.map.tiles, n, here)
                     if open && walked[n] < walked[next] { next = n }
                 }
             }
+            // No way back: better to stay put than to look for it forever.
+            if next == here { return }
             here = next
             if here != u.cell { path.push(here) }
         }
@@ -948,6 +1020,7 @@ priv fn step_to(mut g: Game, i: u64, dest: u64, walked: Vec<u64>, mut log: Vec<E
 /// The dead near Vercingetorix strike one point harder, and those near Jiujin are one point harder to hurt.
 /// The wounded near Boudica strike harder, and so do warriors with enemies on two sides.
 /// The sword of Fierbois bites the dead, and a legion's eagle steadies those around it.
+/// Workers close to one of their towers take cover, which stops `WARD`.
 /// Lancers finish off the wounded, and whoever was fooled into a chase is easy prey.
 pub fn damage(g: Game, attacker: Unit, target_cell: u64) -> u64 {
     let hill = if g.map.tiles[attacker.cell] == .Hill { 1u64 } else { 0u64 }
@@ -991,6 +1064,9 @@ pub fn damage(g: Game, attacker: Unit, target_cell: u64) -> u64 {
         }
         if undead(t.kind) && attacker.id == g.bearer && g.battle == .Orleans { spears += SACRED }
         if relic_near(g, .Alesia, t) { shields += EAGLE }
+        if t.kind == .Miner {
+            for u in g.units { if u.kind == .Tower && !hostile(g, u, t) && alvorada.hex.distance(u.cell, t.cell) <= WATCH { shields += WARD; break } }
+        }
         if t.guarded { shields += COVER }
         if t.blessed { shields += 1 }
         if t.furious { spears += RAGE }
@@ -1393,6 +1469,8 @@ pub fn can_place(g: Game, kind: Kind, cell: u64) -> bool {
     if building(kind) && (cell == g.relic || cell == g.stranded || g.mode == .Duel && alvorada.map.is_gate(cell)) { return false }
     let near = alvorada.hex.distance(cell, g.base)
     if building(kind) {
+        // Only a wall stands across a road: it opens for its own people.
+        if g.roads[cell] && kind != .Wall { return false }
         let ground = tile == .Plain || tile == .Hill || tile == .Bridge && kind == .Wall
         let total: u64 = 0
         let close = near <= 3
@@ -1919,6 +1997,7 @@ pub fn end_turn(mut g: Game, mut log: Vec<Event>) -> bool {
     }
     king_calls(mut g, mut log)
     if g.turn == KING_TURN { raise_king(mut g, mut log) }
-    raise_horde(mut g, if g.mode == .Coop { n * COOP_HORDE / 10 } else { n }, mut log)
+    let size = if g.battle == .Alesia { n * SIEGE_HORDE / 10 } else { n }
+    raise_horde(mut g, if g.mode == .Coop { size * COOP_HORDE / 10 } else { size }, mut log)
     true
 }

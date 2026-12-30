@@ -15,6 +15,10 @@ pub struct Map {
 pub const BASE: u64 = 177
 pub const MINES: u64 = 9
 pub const FAR: u64 = 255
+/// Gold in a mine at the start: little beside the hall, more on this side of the field, most beyond the middle.
+pub const POOR: u8 = 60
+pub const FAIR: u8 = 120
+pub const RICH: u8 = 200
 /// Wood in a forest tile at the start.
 pub const WOOD: u8 = 30
 
@@ -46,6 +50,54 @@ pub fn reach(tiles: Vec<Terrain>, from: u64, budget: u64) -> Vec<u64> {
 /// Where one turn of walking leads, with an extra cost per cell; `FAR` closes a cell.
 pub fn one_turn(tiles: Vec<Terrain>, from: u64, budget: u64, extra: Vec<u64>) -> Vec<u64> {
     spread(tiles, from, budget, extra, .Turn)
+}
+
+/// The same for someone who can use roads. Steps count double, so that one along a road counts half,
+/// and a road needs no climbing.
+pub fn turn_by_road(tiles: Vec<Terrain>, from: u64, budget: u64, extra: Vec<u64>, roads: Vec<bool>) -> Vec<u64> {
+    let best = Vec.filled<u64>(alvorada.hex.COUNT, FAR)
+    best[from] = 0
+    let queue: Vec<u64> = [from]
+    let i = 0
+    while i < queue.len() {
+        let cell = queue[i]
+        i += 1
+        for dir in 0..6u64 {
+            if alvorada.hex.neighbor(cell, dir) is .Some(n) {
+                if cost(tiles[n]) is .Some(enter) {
+                    let step = if roads[cell] && roads[n] { 1u64 } else if climbs(tiles, cell, n) { if cell == from && budget > 0 { 2 * budget } else { FAR } } else { 2 * enter }
+                    let total = best[cell] + step + extra[n]
+                    if total <= 2 * budget && total < best[n] {
+                        best[n] = total
+                        queue.push(n)
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+/// How far every cell is from `from` for whoever lays a road, following the ones already there.
+pub fn survey(tiles: Vec<Terrain>, from: u64, closed: Vec<bool>, roads: Vec<bool>) -> Vec<u64> {
+    let best = Vec.filled<u64>(alvorada.hex.COUNT, FAR)
+    best[from] = 0
+    let queue: Vec<u64> = [from]
+    let i = 0
+    while i < queue.len() {
+        let cell = queue[i]
+        i += 1
+        for dir in 0..6u64 {
+            if alvorada.hex.neighbor(cell, dir) is .Some(n) {
+                let total = best[cell] + (if roads[n] { 1 } else { 4 })
+                if cost(tiles[n]) is .Some(_) && !closed[n] && total < best[n] {
+                    best[n] = total
+                    queue.push(n)
+                }
+            }
+        }
+    }
+    best
 }
 
 /// What it costs to walk from every cell to `goal`.
@@ -209,7 +261,7 @@ priv fn place_mines(mut tiles: Vec<Terrain>, mut gold: Vec<u8>, mut rng: std.ran
             if alvorada.hex.distance(cell, other) < gap { crowded = true }
         }
         if wanted && open && !crowded && !in_pass(tiles, cell) && try_place(mut tiles, cell, .Mine) {
-            gold[cell] = if placed.len() < 2 { 80 } else { 120 }
+            gold[cell] = if placed.len() < 2 { POOR } else if placed.len() < 4 { FAIR } else { RICH }
             placed.push(cell)
         }
     }

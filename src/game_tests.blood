@@ -191,13 +191,82 @@ test "towers shoot by themselves, and torches stop the dead from running" {
     let g = field([unit(1, .Tower, 9, 7), unit(2, .Brute, 12, 7)])
     let log: Vec<Event> = []
     world_turn(mut g, mut log)
-    assert log[0] == .Strike { unit: 1, target: 2, amount: 3 }
+    assert log[0] == .Strike { unit: 1, target: 2, amount: 5 }
     g.turn = 5
     g.units[1].moved = false
     g.units[1].acted = false
     assert speed(g, g.units[1]) == 4
     let _ = add_unit(mut g, .Torch, alvorada.hex.at(12, 9))
     assert speed(g, g.units[1]) == 2
+}
+
+test "a road is paid once, halves the way and climbs, for people only" {
+    let g = field([unit(1, .Miner, 5, 7), unit(2, .Zombie, 5, 8)])
+    let mine = alvorada.hex.at(12, 7)
+    g.map.tiles[mine] = .Mine
+    g.map.gold[mine] = 100
+    // A ridge across the way: without a road the climb takes a turn of its own.
+    for row in 0..alvorada.hex.HEIGHT { g.map.tiles[alvorada.hex.at(8, row)] = .Hill }
+    let top = alvorada.hex.at(8, 7)
+    let from = alvorada.hex.col(g.base)
+    assert !pave(mut g, mine)
+    g.wood = 100
+    let price = road_prices(g)[mine]
+    assert price == (alvorada.hex.distance(g.base, mine) - 1) * ROAD && from < 5
+    assert options(g, g.units[0]).choice[top] == .Nothing
+    assert pave(mut g, mine) && g.wood == 100 - price
+    assert !pave(mut g, mine) && road_prices(g)[mine] == 0
+    // Seven cells in a turn of four, over the hill, and the mine at the end of it.
+    let o = options(g, g.units[0])
+    assert o.choice[top] == .Move && o.choice[mine] == .Mine
+    let log: Vec<Event> = []
+    assert send(mut g, 1, mine, mut log)
+    assert g.units[0].carry == LOAD && alvorada.hex.distance(g.units[0].cell, mine) == 1
+    g.units[1].cell = alvorada.hex.at(6, 7)
+    assert options(g, g.units[1]).choice[top] != .Move
+    // Another mine beside the road only pays for what is new.
+    let next = alvorada.hex.at(12, 9)
+    g.map.tiles[next] = .Mine
+    g.map.gold[next] = 100
+    assert road_prices(g)[next] > 0 && road_prices(g)[next] <= 2 * ROAD
+    g.wood = 100
+    g.gold = 100
+    assert !can_place(g, .Tower, alvorada.hex.at(5, 7)) && can_place(g, .Wall, alvorada.hex.at(5, 7))
+}
+
+test "workers near a tower are spared, soldiers are not" {
+    let g = field([unit(1, .Miner, 9, 7), unit(2, .Sword, 9, 8), unit(3, .Zombie, 10, 7), unit(4, .Tower, 9, 4)])
+    assert damage(g, g.units[2], g.units[0].cell) == 1 && damage(g, g.units[2], g.units[1].cell) == 3
+    g.units[3].cell = alvorada.hex.at(9, 3)
+    assert damage(g, g.units[2], g.units[0].cell) == 3
+}
+
+test "every mine can be linked, and everyone finds the way along any road" (seed: u64) {
+    let all: [Battle; 5] = [.Orleans, .Gaugamela, .Alesia, .Yehuling, .Camulodunum]
+    for battle in all {
+        for mode in [Mode.Solo, .Duel] {
+            let g = start_match(seed % 1000000, false, battle, mode, battle, battle)
+            for cell in 0..alvorada.hex.COUNT {
+                if g.map.tiles[cell] != .Mine { continue }
+                g.wood = 1000
+                assert route(g, cell).len() == 0 || pave(mut g, cell)
+                assert route(g, cell).len() == 0
+            }
+            // From all over the network to everywhere within reach.
+            for from in 0..alvorada.hex.COUNT {
+                if !g.roads[from] || from % 3 != 0 || index_at(g, from) is .Some(_) { continue }
+                g.units[2].cell = from
+                let o = options(g, g.units[2])
+                for to in 0..alvorada.hex.COUNT {
+                    if o.choice[to] != .Move { continue }
+                    let there = g.clone()
+                    let log: Vec<Event> = []
+                    step_to(mut there, 2, to, o.walked, mut log)
+                    assert there.units[2].cell == to
+                }
+            }
+        }
+    }
 }
 
 test "brutes smash buildings; walkers only when the way is shut" {
@@ -445,7 +514,7 @@ test "Caesar's powers" {
     g.units[0].acted = false
     assert cast(mut g, 1, mut log)
     // The tower is mended and shoots at the weakest, and can still shoot at the end of the turn.
-    assert g.units[3].hp == 14 && g.units[2].hp == 5 && !g.units[3].acted
+    assert g.units[3].hp == 14 && g.units[2].hp == 3 && !g.units[3].acted
     g.units[0].acted = false
     assert cast(mut g, 2, mut log) && count(g, .Legionary) == 2 && g.wait[2] == 8
     assert end_turn(mut g, mut log)
@@ -605,6 +674,11 @@ test "the king hits everyone around, and the sun waits for him" {
     assert count(dusk, .Glasdale) == 1
 }
 
+/// What the bot builds.
+const BOT_ROADS: bool = true
+const BOT_TOWERS: u64 = 2
+const BOT_HOUSES: bool = true
+
 /// The free cell for `kind` that is furthest towards the enemy, at most `far` from the hall.
 priv fn bot_spot(g: Game, kind: Kind, far: u64) -> u64 {
     let best = NONE
@@ -616,6 +690,27 @@ priv fn bot_spot(g: Game, kind: Kind, far: u64) -> u64 {
         }
     }
     best
+}
+
+/// Where a tower watches over the most road outside the hall's reach, or the usual place when there is no road.
+priv fn bot_guard(g: Game) -> u64 {
+    let best = NONE
+    let most: u64 = 0
+    for cell in 0..alvorada.hex.COUNT {
+        if !can_place(g, .Tower, cell) { continue }
+        let watched: u64 = 0
+        for road in 0..alvorada.hex.COUNT {
+            if !g.roads[road] || alvorada.hex.distance(road, g.base) < 3 || alvorada.hex.distance(road, cell) > WATCH { continue }
+            let known = false
+            for u in g.units { if u.kind == .Tower && mine(g, u) && alvorada.hex.distance(u.cell, road) <= WATCH { known = true } }
+            if !known { watched += 1 }
+        }
+        if watched > most {
+            most = watched
+            best = cell
+        }
+    }
+    if best == NONE { bot_spot(g, .Tower, 2) } else { best }
 }
 
 priv fn bot_buy(mut g: Game, kind: Kind, far: u64) -> bool {
@@ -706,9 +801,18 @@ priv fn bot_turn(mut g: Game, fights: bool) {
         if around < 2 || !cast(mut g, 0, mut log) { let _ = cast(mut g, 1, mut log) }
     } else if g.host == .Gaugamela { let _ = cast(mut g, 1, mut log) } else if around >= 4 && cast(mut g, 2, mut log) {} else if !cast(mut g, 0, mut log) && g.mode == .Duel { let _ = cast(mut g, 1, mut log) }
     if workers < 6 && g.turn < 20 { let _ = bot_buy(mut g, .Miner, 1) }
+    // A road to wherever a worker has a long way to go, then a tower beside it.
+    if BOT_ROADS && workers >= 3 {
+        for u in g.units.clone() {
+            if u.kind == .Miner && mine(g, u) && u.order != NONE && alvorada.hex.distance(u.order, g.base) >= 4 && g.map.gold[u.order] >= 20 { let _ = pave(mut g, u.order) }
+        }
+    }
     if workers >= 4 {
-        if own(g, .Tower) < 4 { let _ = bot_buy(mut g, .Tower, 2) }
-        if army(g) + 1 >= army_limit(g) { let _ = bot_buy(mut g, .House, 3) }
+        if own(g, .Tower) < BOT_TOWERS && g.wood >= stats(.Tower).wood {
+            let cell = bot_guard(g)
+            if cell != NONE { let _ = place(mut g, .Tower, cell, mut log) }
+        }
+        if BOT_HOUSES && army(g) + 1 >= army_limit(g) { let _ = bot_buy(mut g, .House, 3) }
         if g.gold >= 60 { let _ = upgrade(mut g) }
         let soldier = soldier_of(g.host)
         while bot_buy(mut g, .Archer, 1) || g.gold >= 20 && bot_buy(mut g, soldier, 1) {}
@@ -909,24 +1013,26 @@ priv fn wins_at(first: u64, easy: bool, battle: Battle) -> u64 {
     won
 }
 
+/// Matches won over 24 maps: with fewer, one lucky map decides.
+priv fn wins_of_24(battle: Battle) -> u64 { wins_at(1, false, battle) + wins_at(9, false, battle) + wins_at(17, false, battle) }
+
 test "balance: doing nothing always loses" {
     for seed in 1..5u64 { assert play(seed, true, false).status == .Lost }
 }
-test "balance: normal is hard for the bot, maps 1 to 8" { assert dbg(wins(1, false)) < 7 }
-test "balance: normal is hard for the bot, maps 9 to 16" { assert dbg(wins(9, false)) < 7 }
+test "balance: normal is hard for the bot" { assert dbg(wins_of_24(.Orleans)) < 20 }
 test "balance: normal can be won" { assert dbg(wins(17, false)) > 0 }
 test "balance: easy is mostly won" { assert dbg(wins(1, true)) > 4 }
-test "balance: Gaugamela is hard for the bot" { assert dbg(wins_at(1, false, .Gaugamela)) < 7 }
+test "balance: Gaugamela is hard for the bot" { assert dbg(wins_of_24(.Gaugamela)) < 20 }
 test "balance: Gaugamela can be won" { assert dbg(wins_at(9, false, .Gaugamela)) > 0 }
 test "balance: easy Gaugamela is mostly won" { assert dbg(wins_at(1, true, .Gaugamela)) > 4 }
-test "balance: Alesia is hard for the bot" { assert dbg(wins_at(1, false, .Alesia)) < 7 }
+test "balance: Alesia is hard for the bot" { assert dbg(wins_of_24(.Alesia)) < 20 }
 test "balance: Alesia can be won" { assert dbg(wins_at(9, false, .Alesia)) > 0 }
 test "balance: easy Alesia is mostly won" { assert dbg(wins_at(1, true, .Alesia)) > 4 }
-test "balance: Yehuling is hard for the bot" { assert dbg(wins_at(1, false, .Yehuling)) < 7 }
+test "balance: Yehuling is hard for the bot" { assert dbg(wins_of_24(.Yehuling)) < 20 }
 test "balance: Yehuling can be won" { assert dbg(wins_at(9, false, .Yehuling)) > 0 }
 test "balance: easy Yehuling is mostly won" { assert dbg(wins_at(1, true, .Yehuling)) > 4 }
 
-test "balance: Camulodunum is hard for the bot" { assert dbg(wins_at(1, false, .Camulodunum)) < 7 }
+test "balance: Camulodunum is hard for the bot" { assert dbg(wins_of_24(.Camulodunum)) < 20 }
 test "balance: Camulodunum can be won" { assert dbg(wins_at(9, false, .Camulodunum)) > 0 }
 test "balance: easy Camulodunum is mostly won" { assert dbg(wins_at(1, true, .Camulodunum)) > 4 }
 

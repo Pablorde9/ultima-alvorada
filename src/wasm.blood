@@ -11,7 +11,9 @@ const UNIT: u64 = 12
 const PAIR: u64 = 3077
 /// Then the stranded, and a bit for each cell on fire.
 const FIELD: u64 = 3103
-pub const SIZE: u64 = 3152
+/// Then a bit for each cell with a road.
+const ROADS: u64 = 3152
+pub const SIZE: u64 = 3199
 
 const BITS: [u8; 8] = [1, 2, 4, 8, 16, 32, 64, 128]
 
@@ -178,6 +180,7 @@ priv fn save(g: alvorada.game.Game, mut b: [u8]) {
     put(mut b, FIELD, if g.stranded == alvorada.game.NONE { 0 } else { g.stranded + 1 })
     for i in FIELD + 2..SIZE { b[i] = 0 }
     for cell in g.fires { b[FIELD + 2 + cell / 8] += BITS[cell % 8] }
+    for cell in 0..alvorada.hex.COUNT { if g.roads[cell] { b[ROADS + cell / 8] += BITS[cell % 8] } }
     let n = alvorada.hex.COUNT
     for i in 0..n {
         b[HEADER + i] = code(g.map.tiles[i])
@@ -259,6 +262,7 @@ priv fn load(b: [u8]) -> alvorada.game.Game {
         found: b[PAIR + 24]
         stranded: if get(b, FIELD) == 0 { alvorada.game.NONE } else { get(b, FIELD) - 1 }
         fires: [cell for cell in 0..n if b[FIELD + 2 + cell / 8] / BITS[cell % 8] % 2 == 1]
+        roads: [b[ROADS + cell / 8] / BITS[cell % 8] % 2 == 1 for cell in 0..n]
         host: battle(b[PAIR + 3])
         base: get(b, PAIR + 4)
         idle: alvorada.game.Camp {
@@ -395,6 +399,20 @@ pub fn omens(state: [u8], mut out: [u8]) {
     out[alvorada.hex.COUNT + 1] = alvorada.game.event_day(g).to_u8()
 }
 
+/// Wood for a road from the hall to each mine and forest; 0 where none is needed or none can go.
+@export("ua_roads")
+pub fn roads(state: [u8], mut out: [u8]) {
+    let prices = alvorada.game.road_prices(load(state))
+    for i in 0..alvorada.hex.COUNT { out[i] = std.num.min(prices[i], 255).to_u8() }
+}
+
+/// Marks with 1 the cells that a road to `goal` would still cover.
+@export("ua_route")
+pub fn route(state: [u8], goal: u32, mut out: [u8]) {
+    for i in 0..alvorada.hex.COUNT { out[i] = 0 }
+    if goal.to_u64() < alvorada.hex.COUNT { for cell in alvorada.game.route(load(state), goal.to_u64()) { out[cell] = 1 } }
+}
+
 /// Marks with 1 the cells the leader can charge now.
 @export("ua_targets")
 pub fn targets(state: [u8], mut out: [u8]) {
@@ -450,6 +468,13 @@ pub fn upgrade(mut state: [u8], mut events: [u8]) -> i32 {
     finish(done, g, [], mut state, mut events)
 }
 
+@export("ua_pave")
+pub fn pave(mut state: [u8], goal: u32, mut events: [u8]) -> i32 {
+    let g = load(state)
+    let done = goal.to_u64() < alvorada.hex.COUNT && alvorada.game.pave(mut g, goal.to_u64())
+    finish(done, g, [], mut state, mut events)
+}
+
 @export("ua_cast")
 pub fn cast(mut state: [u8], power: u32, mut events: [u8]) -> i32 {
     let g = load(state)
@@ -496,7 +521,9 @@ pub fn root(run: u32) -> u32 {
     seen(state, 0, mut out)
     targets(state, mut out)
     omens(state, mut out)
-    let n = send(mut state, 1, 0, mut out) + place(mut state, 0, 0, mut out) + upgrade(mut state, mut out) + cast(mut state, 0, mut out) + charge(mut state, 0, mut out) + order(mut state, 1, mut out) + assign(mut state, 1, 0, mut out) + end_turn(mut state, mut out)
+    roads(state, mut out)
+    route(state, 0, mut out)
+    let n = send(mut state, 1, 0, mut out) + place(mut state, 0, 0, mut out) + upgrade(mut state, mut out) + pave(mut state, 0, mut out) + cast(mut state, 0, mut out) + charge(mut state, 0, mut out) + order(mut state, 1, mut out) + assign(mut state, 1, 0, mut out) + end_turn(mut state, mut out)
     forecast(state, mut out) + info() + horde(2, 0) + (if n > 0 { 1 } else { 0 })
 }
 
@@ -508,13 +535,24 @@ test "a match survives the trip through bytes" {
     assert PAIR == UNITS + UNIT * alvorada.game.MAX_UNITS
     start(70000, 1, 1, mut bytes)
     assert order(mut bytes, 1, mut events) == 0
+    // A road to the first mine it can pay for.
+    bytes[16] = 200
+    let prices = Vec.filled<u8>(alvorada.hex.COUNT, 0)
+    roads(bytes, mut prices)
+    let goal: u32 = 0
+    for i in 0..alvorada.hex.COUNT { if prices[i] > 0 { goal = i.to_u32() } }
+    assert pave(mut bytes, goal, mut events) == 0
     for _ in 0..9u64 { assert end_turn(mut bytes, mut events) > 0 }
     let g = load(bytes)
+    let paved: u64 = 0
+    for on in g.roads { if on { paved += 1 } }
+    assert paved == prices[goal.to_u64()].to_u64() / alvorada.game.ROAD
     assert g.relic != alvorada.game.NONE || g.bearer != 0
     assert g.seed == 70000 && g.easy && g.battle == .Gaugamela && g.turn == 10
     // Only the slots of living units carry meaning.
     save(g, mut again)
     for i in 0..UNITS + UNIT * g.units.len() { assert bytes[i] == again[i] }
+    for i in ROADS..SIZE { assert bytes[i] == again[i] }
 }
 test "a match for two survives it too" {
     let bytes = Vec.filled<u8>(SIZE, 0)

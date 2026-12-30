@@ -57,6 +57,13 @@ export const mineRock = () => mergeGeometries([
 ]);
 export const crystals = () => mergeGeometries([[.1, .68, .05, .15, .1], [-.2, .5, .14, .11, .5], [.42, .42, .22, .1, -.4], [-.42, .38, .2, .1, .4], [.23, .5, .28, .08, -.2], [-.05, .2, .62, .07, .2]]
   .map(([x, y, z, r, t]) => paint(new THREE.OctahedronGeometry(r).scale(1, 1.7, 1).rotateZ(t).translate(x, y, z), '#ffffff')));
+/// Half a stretch of road, from the middle of a cell to its edge: beaten earth, two ruts, stones along the sides.
+export const road = () => {
+  const parts = [box(.9, .05, .5, '#a98a5f', .45, 0, 0), box(.9, .012, .08, '#7c6141', .45, .027, -.12), box(.9, .012, .08, '#7c6141', .45, .027, .12)];
+  for (let i = 0; i < 5; i++) for (const z of [-.26, .26]) parts.push(box(.11 + (i * 7 % 3) * .02, .07, .08, (i + (z > 0)) % 2 ? '#b9b2a2' : '#9a9486', .1 + i * .18, .012, z + (i % 2) * .02));
+  return mergeGeometries(parts);
+};
+export const crossing = () => tube(.25, .25, .05, 10, '#a98a5f', 0, 0, 0);
 export const bridge = () => {
   const parts = [];
   for (let i = 0; i < 10; i++) { const x = -.99 + i * .22; parts.push(box(.19, .06, .78, i % 2 ? '#9a6a3c' : '#8a5c33', x, .05 + .16 * Math.cos(x * 1.5), 0)); }

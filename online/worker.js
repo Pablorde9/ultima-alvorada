@@ -3,7 +3,7 @@
 import { DurableObject } from 'cloudflare:workers';
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const ORDERS = new Set(['send', 'cast', 'charge', 'upgrade', 'place', 'assign', 'order', 'endTurn']);
+const ORDERS = new Set(['send', 'cast', 'charge', 'upgrade', 'place', 'assign', 'order', 'pave', 'endTurn']);
 const DAY = 864e5, KEPT = 30 * DAY, LONGEST = 12000;
 const whole = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
 const isToken = (t) => typeof t === 'string' && /^[0-9a-f]{32}$/.test(t);

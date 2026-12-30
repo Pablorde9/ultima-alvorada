@@ -51,6 +51,7 @@ export function createHud(world, units, canvas) {
     if (hud.relic) { const [x, y] = over(hud.relic.at, 2.5); if (x > -80 && y > -20 && x < width + 80 && y < height + 20) text(hud.relic.name, x, y, 15, '#ffdf7e'); }
     // A warning over each place that the event of the battle will strike.
     for (const p of hud.omens ?? []) { const [x, y] = over(p, 1.5); if (x < -20 || y < -20 || x > width + 20 || y > height + 20) continue; c.beginPath(); c.moveTo(x, y - 11); c.lineTo(x + 12, y + 10); c.lineTo(x - 12, y + 10); c.closePath(); c.lineJoin = 'round'; c.lineWidth = 5; c.strokeStyle = '#17110a'; c.stroke(); c.fillStyle = '#ffc02e'; c.fill(); c.font = '800 15px Alegreya,"Noto Sans",sans-serif'; c.fillStyle = '#17110a'; c.fillText('!', x, y + 3); }
+    for (const { at, name, color } of hud.prices ?? []) { const [x, y] = over(at, 1.7); if (x > -80 && y > -20 && x < width + 80 && y < height + 20) text(name, x, y, 15, color); }
     if (hud.camp) { const [x, y] = over(hud.camp, 2.1); if (x > -80 && y > -20 && x < width + 80 && y < height + 20) text('Pedem socorro', x, y, 15, '#ffc58a'); }
     for (const u of units.all.values()) {
       if (u.hidden) continue;

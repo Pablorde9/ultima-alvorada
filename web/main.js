@@ -13,6 +13,7 @@ import { createPeople } from './people.js';
 import { createLife } from './life.js';
 import { createRelic } from './relic.js';
 import { createOmens } from './omens.js';
+import { createRoads } from './roads.js';
 import { book, codeOf, createLink, createRoom, markOf, newToken } from './online.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,6 +30,7 @@ const STORY = 'As grandes batalhas da história, na noite em que os mortos se le
 // Picture, heading and text of each help entry; a picture is [table, index] in the portraits.
 const HELP = (info) => [
   [['units', KIND.WORKER], 'Trabalhadores', 'Colhem sozinhos. Clique em um e depois em uma mina ou floresta para escolher onde ele trabalha.'],
+  [['tiles', T.MINE], 'Estradas', 'As minas perto da sede acabam cedo, e as distantes têm mais ouro. Uma estrada leva até elas na metade do tempo, e uma torre ao lado protege quem passa.'],
   [['units', info.people[1]], 'Combate', 'Não há sorte. As setas vermelhas mostram quem será atacado, e com quanto dano, se você encerrar o turno agora.'],
   [['tiles', T.HILL], 'Terra alta', 'Subir gasta o turno inteiro, para você e para eles. De cima se causa mais dano e se enxerga mais longe.'],
   [['units', KIND.TORCH], 'Névoa', 'Esconde os mortos. Torres, tochas e terras altas mostram mais longe. À noite se vê menos, e eles correm mais.'],
@@ -52,7 +54,11 @@ async function start() {
   const world = createWorld(rules, $('view'));
   const units = createUnits(world, rules.stats);
   const hud = createHud(world, units, $('marks'));
-  const relic = createRelic(world, units), omens = createOmens(world, rules.count);
+  const relic = createRelic(world, units), omens = createOmens(world, rules.count), roads = createRoads(world, rules.cols, rules.count);
+  /// Mines and forests that can get a road, with its price in wood, while the player picks one; and the way it would go.
+  let paving = null, way = null;
+  const ROAD_WOOD = 2;
+  const layRoads = () => { const known = roads.sync(game.roads, game.map.tiles, game.mode === MODE.DUEL ? [game.camps[viewer].base] : [game.base], game.mode === MODE.DUEL ? seen : null); return known; };
   /// What the event of the battle is doing; see `omens` in rules.js.
   let fate = { cells: [], stage: 0, day: 0 };
   const signs = () => { fate = rules.omens(); omens.sync(fate, game); hud.omens = battle === 3 || fate.stage === 1 ? omens.marked(fate.cells) : []; hud.camp = game.stranded >= 0 ? world.place(game.stranded).clone() : null; };
@@ -87,7 +93,7 @@ async function start() {
   const lacks = (gold, wood) => [game.gold < gold && `${gold - game.gold} de ouro`, game.wood < wood && `${wood - game.wood} de madeira`].filter(Boolean).map((x, i) => (i ? x : `Falta ${x}`)).join(' e ');
   function recipe(k) {
     const t = rules.stats[k], numbers = [`Vida ${t.hp}`, t.damage && `dano ${t.damage + game.level - 1}`, t.range > 1 && `alcance ${t.range}`, t.move && `movimento ${t.move}`].filter(Boolean).join(', ');
-    const why = k === KIND.BARRACKS && game.barracks ? `Já existe um ${camp.barracks}` : k === KIND.HOUSE && houses() >= 3 ? 'Limite de 3' : t.barracks && !game.barracks ? `Precisa de um ${camp.barracks}` : t.side === SIDE.PEOPLE && game.army >= game.armyMax ? `Exército cheio. Construa uma ${camp.names[KIND.HOUSE].toLowerCase()}` : lacks(t.cost, t.wood);
+    const why = k === KIND.BARRACKS && game.barracks ? `Já existe um ${camp.barracks}` : k === KIND.HOUSE && houses() >= 4 ? 'Limite de 4' : t.barracks && !game.barracks ? `Precisa de um ${camp.barracks}` : t.side === SIDE.PEOPLE && game.army >= game.armyMax ? `Exército cheio. Construa uma ${camp.names[KIND.HOUSE].toLowerCase()}` : lacks(t.cost, t.wood);
     return [camp.names[k], `${numbers}.\n${camp.about[k]}.`, why, price(t.cost, t.wood)];
   }
   // One tooltip for every button; disabled buttons explain what is missing.
@@ -102,11 +108,15 @@ async function start() {
     for (const e of ['pointerleave', 'blur', 'click']) button.addEventListener(e, () => { $('tip').hidden = true; });
   }
   // The order buttons are made again for each battle, since each has its own people and powers.
-  let better, menu = [];
+  let better, track, menu = [];
+  /// The least wood that any new road would take, or 0.
+  const cheapest = () => { const all = rules.roads().filter(Boolean); return all.length ? Math.min(...all) : 0; };
   const powerCode = (i) => camp.powers[i];
   function makeOrders() {
     menu = [...camp.people, ...camp.buildings]; $('people').replaceChildren(); $('buildings').replaceChildren(); $('powers').replaceChildren();
     menu.forEach((k, i) => { const b = tile(`u${k}`, camp.names[k], KEYS[i]); b.classList.add('hire'); b.dataset.kind = k; b.onclick = () => { b.blur(); hire(k); }; $(i < camp.people.length ? 'people' : 'buildings').append(b); tip(b, () => recipe(k)); });
+    track = tile('road', 'Estrada', 'R'); $('buildings').append(track); track.onclick = () => { track.blur(); plan(); };
+    tip(track, () => ['Estrada', 'Liga a sede a uma mina ou floresta.\nOs seus andam o dobro nela e sobem as terras altas sem parar. Os mortos não ganham nada.', cheapest() ? lacks(0, cheapest()) : 'Nada mais para ligar', `${price(0, ROAD_WOOD)} por casa`]);
     better = tile('better', 'Melhorar a sede', 'U'); $('buildings').append(better); better.onclick = () => { better.blur(); improve(); };
     tip(better, () => ['Melhorar a sede', '15 a mais de resistência e 1 a mais de dano para todos.', !game.price ? 'Nível máximo' : lacks(game.price, game.price), game.price ? price(game.price, game.price) : '']);
     camp.powers.forEach((code, i) => {
@@ -161,7 +171,7 @@ async function start() {
   function refresh() {
     readGame(); seen = rules.seen(viewer); world.setSeen(seen);
     hp = game.camps.map((c) => c.hall);
-    units.sync(game.units); relic.dress(battle); relic.sync(game); for (const u of units.all.values()) u.hidden = !shown(u); world.setTiles(game.map.tiles); signs(); game.camps.forEach((c, i) => world.setHall(c.level, i)); if (game.mode === MODE.DUEL) world.setGate(game.holder < 2 ? TEAM[game.holder] : '#8a5cff'); world.setGold(game.map.gold); world.setOccupied(new Set(game.units.filter(shown).map((u) => u.cell)));
+    units.sync(game.units); relic.dress(battle); relic.sync(game); for (const u of units.all.values()) u.hidden = !shown(u); world.setTiles(game.map.tiles); signs(); game.camps.forEach((c, i) => world.setHall(c.level, i)); if (game.mode === MODE.DUEL) world.setGate(game.holder < 2 ? TEAM[game.holder] : '#8a5cff'); world.setGold(game.map.gold); world.setOccupied(new Set([...layRoads(), ...game.units.filter(shown).map((u) => u.cell)]));
     const standing = game.units.filter(shown).map((u) => world.place(u.cell).clone()), foes = game.units.filter((u) => isFoe(u) && shown(u));
     for (const [l, c] of [[life, game.camps[0]], ...(game.mode === MODE.DUEL && far ? [[far, game.camps[1]]] : [])]) { const at = world.place(c.base).clone(); l.grow(c.level); l.look(standing, foes.some((u) => world.place(u.cell).distanceTo(at) < 7.5), phase(game.turn) > 3); }
     if (!game.units.some((u) => u.id === selected && shown(u))) selected = -1;
@@ -202,7 +212,7 @@ async function start() {
     $('day').textContent = `Dia ${Math.floor((game.turn - 1) / 6) + 1}/5 ${PHASES[p]}`;
     $('track').innerHTML = PHASE_ICONS.map((name, i) => `<svg class="${i > 3 ? 'dark ' : ''}${i === p ? 'now' : i < p ? 'past' : ''}"><use href="#i-${name}"/></svg>`).join('');
     const king = game.units.find((u) => isBoss(u.kind)), kingIn = duel ? 0 : game.kingTurn - game.turn;
-    const size = (t) => (duel ? 2 : game.mode === MODE.COOP ? 1.3 : 1) * rules.horde(t, game.easy) | 0; let next = game.turn + 1; while (next <= 30 && !rules.horde(next, game.easy)) next++;
+    const size = (t) => { const n = rules.horde(t, game.easy), all = battle === 2 && !duel ? Math.floor(n * 12 / 10) : n; return duel ? 2 * n : game.mode === MODE.COOP ? Math.floor(all * 13 / 10) : all; }; let next = game.turn + 1; while (next <= 30 && !rules.horde(next, game.easy)) next++;
     $('next').textContent = king ? info.bossWaits : next > 30 && kingIn > 0 ? `${info.bossIn} ${kingIn} ${kingIn === 1 ? 'turno' : 'turnos'}` : next <= 30 ? `${size(next)} mortos em ${next - game.turn} ${next - game.turn === 1 ? 'turno' : 'turnos'}` : `Amanhece em ${31 - game.turn} ${game.turn === 30 ? 'turno' : 'turnos'}`;
     $('boss').hidden = !king && !duel; $('gate').hidden = !duel;
     if (duel) {
@@ -211,10 +221,11 @@ async function start() {
     }
     $('who').hidden = !game.mode; if (game.mode) { $('who').textContent = playerName(viewer); $('who').style.setProperty('--team', TEAM[viewer]); }
     if (king) meter($('boss').children[1], units.get(king.id)?.hp ?? king.hp, king.maxHp);
-    if (game.now !== viewer) { game.army = game.units.filter((u) => mine(u) && side(u.kind) === SIDE.PEOPLE && !isLeader(u.kind)).length; game.armyMax = 12 + 4 * houses(); }
+    if (game.now !== viewer) { game.army = game.units.filter((u) => mine(u) && side(u.kind) === SIDE.PEOPLE && !isLeader(u.kind)).length; game.armyMax = 8 + 4 * houses(); }
     $('gold').textContent = game.gold; $('wood').textContent = game.wood; $('hall').textContent = `${hallHp}/${game.hallMax}`;
     $('army').textContent = `${game.army}/${game.armyMax}`;
     for (const b of document.querySelectorAll('.hire')) { const k = +b.dataset.kind; b.disabled = busy || waiting() || !allowed(k); b.setAttribute('aria-pressed', hiring === k); }
+    track.disabled = busy || waiting() || !cheapest() || game.wood < cheapest(); track.setAttribute('aria-pressed', !!paving);
     better.disabled = busy || waiting() || !game.price || game.gold < game.price || game.wood < game.price;
     $('end').disabled = busy || waiting(); wire();
     const chief = game.units.find((u) => u.id === selected && isLeader(u.kind) && mine(u));
@@ -225,12 +236,12 @@ async function start() {
     const t = rules.stats[k];
     if (game.gold < t.cost || game.wood < t.wood || (t.barracks && !game.barracks)) return false;
     if (k === KIND.BARRACKS) return !game.barracks;
-    if (k === KIND.HOUSE) return houses() < 3;
+    if (k === KIND.HOUSE) return houses() < 4;
     return t.side === SIDE.BUILDING || game.army < game.armyMax;
   }
   function choose(id) {
     aim = null; selected = id; options = id >= 0 ? rules.options(id) : null;
-    if (id >= 0) { hiring = -1; spots = null; }
+    if (id >= 0) { hiring = -1; spots = null; paving = way = null; }
     paint();
   }
   function paint() {
@@ -243,12 +254,17 @@ async function start() {
       if (me.order !== NONE && !foe) list.push([me.order, '#fff6c8']);
       list.push([me.cell, '#fff0b0']);
     }
+    hud.prices = []; hud.stamp++;
+    if (paving) {
+      paving.forEach((wood, i) => { if (!wood) return; const ore = game.map.tiles[i] === T.MINE; if (i !== hovered) list.push([i, wood > game.wood ? '#8d8d8d' : '#ffb400', ore ? 1 : .5]); if (ore || i === hovered) hud.prices.push({ at: world.place(i).clone(), name: `${wood} de madeira`, color: wood > game.wood ? '#ff9a86' : '#ffe2a8' }); });
+      if (way) { const dear = paving[hovered] > game.wood; way.forEach((on, i) => { if (on) list.push([i, dear ? '#ff2a12' : '#4be37a']); }); list.push([hovered, dear ? '#ff2a12' : '#fff6c8']); }
+    }
     if (spots) spots.forEach((ok, i) => { if (ok) list.push([i, '#4be37a']); });
     world.mark(busy ? [] : list); numbers(); describe(); hint(); lesson.update();
   }
   function hint() {
     const me = game.units.find((u) => u.id === selected);
-    $('hint').textContent = busy ? '' : waiting() ? `Vez do ${game.mode === MODE.DUEL ? 'rival' : 'aliado'}. Enquanto isso, olhe o mapa e planeje.` : aim ? 'Escolha em quem carregar. Quanto mais longe, mais forte o golpe.' : hiring >= 0 ? (side(hiring) === SIDE.BUILDING ? `${camp.names[hiring]}: escolha uma casa verde, perto das suas unidades.` : 'Escolha uma casa verde. A unidade age a partir do próximo turno.')
+    $('hint').textContent = busy ? '' : waiting() ? `Vez do ${game.mode === MODE.DUEL ? 'rival' : 'aliado'}. Enquanto isso, olhe o mapa e planeje.` : aim ? 'Escolha em quem carregar. Quanto mais longe, mais forte o golpe.' : paving ? (way ? `Estrada até aqui: ${paving[hovered]} de madeira${paving[hovered] > game.wood ? `, e você tem ${game.wood}` : ''}.` : 'Escolha a mina ou floresta que a estrada vai ligar à sede.') : hiring >= 0 ? (side(hiring) === SIDE.BUILDING ? `${camp.names[hiring]}: escolha uma casa verde, perto das suas unidades.` : 'Escolha uma casa verde. A unidade age a partir do próximo turno.')
       : !me ? (hud.ready.size ? 'Clique em uma unidade com losango amarelo para dar ordens.' : 'Encerre o turno quando estiver pronto.')
         : !mine(me) ? (isUndead(me.kind) ? 'Em roxo, até onde ele alcança neste turno.' : `É do ${playerName(me.owner)}. Em roxo, até onde alcança.`) : side(me.kind) === SIDE.BUILDING ? camp.about[me.kind] + '.'
           : me.kind === KIND.WORKER ? (me.order === NONE ? 'Parado. Clique em uma mina ou floresta para trabalhar nela.' : 'Trabalha sozinho. Clique em outra mina ou floresta para trocar, ou em uma casa azul para tirá-lo daqui.')
@@ -279,6 +295,7 @@ async function start() {
       picture = pictures.tiles[t]; [name, text] = TILE[t]; const whose = game.camps[hallOf(cell)]; if (t === T.BASE) { name = BATTLES[whose.host].base; if (game.mode === MODE.DUEL) text = hallOf(cell) === viewer ? 'Se ela cair, você perde. Seus feridos ao lado recuperam 2 de vida por turno.' : 'Derrube-a para vencer o duelo.'; picture = album(whose.host).tiles[t]; }
       if (game.mode === MODE.DUEL && GATE.includes(cell)) { name = 'Portal dos Mortos'; text = 'Quem tiver gente aqui, sozinho, manda todos os mortos contra o outro, e eles não atacam os seus.'; }
       if (t === T.MINE) { const left = game.map.gold[cell]; text = left ? '' : 'Esgotada'; if (left) numbers.push(['gold', left, 'Ouro restante']); }
+      if (game.roads[cell] && (game.mode !== MODE.DUEL || seen[cell])) { name = `${name} com estrada`; text = 'Os seus andam o dobro por aqui, e sobem sem parar. Só muralhas podem ficar em cima.'; }
       if (t === T.FOREST) numbers.push(['wood', game.map.gold[cell], 'Madeira restante']);
       if (t === T.BASE) { name += ` ${['I', 'II', 'III'][whose.level - 1]}`; meter($('life'), hp[hallOf(cell)], whose.hallMax, 'stone'); }
       if (!seen[cell] && t !== T.BASE) text = game.mode === MODE.DUEL ? 'Na névoa: pode haver mortos ou soldados do rival aqui.' : 'Na névoa: pode haver mortos aqui.';
@@ -450,7 +467,7 @@ async function start() {
     const moved = cut >= 0 && game.units.some((u) => u.order !== NONE && after.units.some((v) => v.id === u.id && v.order !== u.order));
     if (cut >= 0) {
       const called = game.stranded < 0 && after.stranded >= 0, closed = [...after.map.tiles.keys()].filter((i) => after.map.tiles[i] === T.PEAK && game.map.tiles[i] !== T.PEAK), falls = closed.length > 0;
-      game = after; world.setTiles(game.map.tiles); signs(); hp = game.camps.map((c) => c.hall); const dawn = phase(game.turn) === 0; seen = rules.seen(viewer); world.setSeen(seen, false, dawn);
+      game = after; world.setTiles(game.map.tiles); layRoads(); signs(); hp = game.camps.map((c) => c.hall); const dawn = phase(game.turn) === 0; seen = rules.seen(viewer); world.setSeen(seen, false, dawn);
       for (const u of units.all.values()) u.hidden = isFoe(u) && !seen[u.cell];
       const p = phase(game.turn); world.setHour(HOURS[p]); score(); if (p === 0 && game.turn < 30) hear('dawn'); else if (p === 4) hear('dusk');
       const storm = weather();
@@ -522,7 +539,7 @@ async function start() {
     $('ready').onclick = () => { hear('tap'); $('pass').hidden = true; $('game').hidden = false; hud.quiet = false; watch(player).catch(fail); }; $('ready').focus();
   }
   function sit(player) {
-    viewer = player; armedFor(); selected = -1; hovered = -1; aim = null; hiring = -1; spots = null; look(player);
+    viewer = player; armedFor(); selected = -1; hovered = -1; aim = null; hiring = -1; spots = null; paving = way = null; look(player);
     busy = false; refresh();
   }
   /// The camera goes to a player's hall, leaning towards the field; the fog lifts from there.
@@ -575,10 +592,10 @@ async function start() {
   }
   function open(fly, isNew) {
     viewer = 0; viewer = net ? net.seat : rules.game(0).mode ? rules.game(0).now : 0; readGame(); missed = []; replaying = false; $('pass').hidden = $('skip').hidden = true;
-    if (game.battle !== battle || !pictures) setBattle(game.battle); setCamp(game.host); $('boss').firstElementChild.textContent = info.bossName; selected = -1; aim = null; hiring = -1; spots = null; hovered = -1;
+    if (game.battle !== battle || !pictures) setBattle(game.battle); setCamp(game.host); $('boss').firstElementChild.textContent = info.bossName; selected = -1; aim = null; hiring = -1; spots = null; paving = way = null; hovered = -1;
     const duel = game.mode === MODE.DUEL, open = (t) => t === T.PLAIN || t === T.BASE;
     units.teams = game.mode; units.sync([]);
-    world.build(game.map, game.seed, battle, duel ? game.camps.map((c, i) => ({ cell: c.base, host: c.host, color: TEAM[i] })) : [{ cell: rules.base, host: battle }], duel ? GATE : null); world.home = game.base;
+    roads.forget(); world.build(game.map, game.seed, battle, duel ? game.camps.map((c, i) => ({ cell: c.base, host: c.host, color: TEAM[i] })) : [{ cell: rules.base, host: battle }], duel ? GATE : null); world.home = game.base;
     signs(); seen = rules.seen(viewer); world.setSeen(seen, true); world.setHour(HOURS[phase(game.turn)], true);
     if (!net) people.open(game, isNew); life.build(game.map.tiles, open, game.seed, duel ? game.camps[0].host : battle); life.grow(game.camps[0].level); life.graves(people.fallen);
     if (duel) { far ??= createLife(world, game.camps[1].base, rules.count); far.set(settings.now); far.build(game.map.tiles, open, game.seed, game.camps[1].host); far.grow(game.camps[1].level); } else far?.clear();
@@ -625,6 +642,7 @@ async function start() {
     if (busy) return;
     if (waiting()) { const u = cell >= 0 ? unitAt(cell) : null; hear('tap'); choose(u && u.id !== selected ? u.id : -1); return; }
     if (aim) { const ok = cell >= 0 && aim[cell]; aim = null; if (ok) act(['charge', cell]); else paint(); return; }
+    if (paving) { const ok = cell >= 0 && paving[cell], dear = ok && paving[cell] > game.wood; if (dear) { hear('refuse'); return; } paving = way = null; if (ok) act(['pave', cell], () => pavedNow(cell)); else paint(); return; }
     if (hiring >= 0) { const k = hiring; hiring = -1; const ok = cell >= 0 && spots[cell]; spots = null; if (ok) act(['place', k, cell]).then(() => { if (k === KIND.WALL && !busy && allowed(k)) hire(k); }); else paint(); return; }
     const me = game.units.find((u) => u.id === selected);
     if (cell >= 0 && me?.kind === KIND.WORKER && mine(me) && game.map.gold[cell] && !unitAt(cell)) { say(units.get(me.id), 'work', { main: true }); act(['assign', me.id, cell]); return; }
@@ -639,8 +657,11 @@ async function start() {
     }
     choose(u && u.id !== selected ? u.id : -1);
   }
-  function hire(k) { if (busy || waiting()) return; if (!allowed(k)) { hear('refuse'); return; } hear('tap'); if (hiring === k) { hiring = -1; spots = null; } else { choose(-1); hiring = k; spots = rules.spots(k); if (!spots.some(Boolean)) { hiring = -1; spots = null; banner(side(k) === SIDE.BUILDING ? 'Nenhum lugar livre por perto' : 'Libere uma casa ao lado da sede', 1.6); } } paint(); }
-  const endTurn = () => { if (busy || waiting()) return; hear('turn'); choose(-1); hiring = -1; spots = null; act(['endTurn']); };
+  function hire(k) { if (busy || waiting()) return; if (!allowed(k)) { hear('refuse'); return; } hear('tap'); if (hiring === k) { hiring = -1; spots = null; paving = way = null; } else { paving = way = null; choose(-1); hiring = k; spots = rules.spots(k); if (!spots.some(Boolean)) { hiring = -1; spots = null; paving = way = null; banner(side(k) === SIDE.BUILDING ? 'Nenhum lugar livre por perto' : 'Libere uma casa ao lado da sede', 1.6); } } paint(); }
+  /// Picks where the next road goes. The way and its price show under the pointer.
+  function plan() { if (busy || waiting()) return; if (track.disabled) { hear('refuse'); return; } hear('tap'); if (paving) paving = way = null; else { choose(-1); hiring = -1; spots = null; paving = rules.roads(); } paint(); }
+  function pavedNow(cell) { hear('build', world.place(cell)); rules.game(viewer).roads.forEach((on, i) => { if (on && !game.roads[i]) units.burst(world.place(i).clone(), '#c9a877', 6, 1.4); }); }
+  const endTurn = () => { if (busy || waiting()) return; hear('turn'); choose(-1); hiring = -1; spots = null; paving = way = null; act(['endTurn']); };
   const auto = () => { if (!busy && !waiting() && game.units.some((u) => u.id === selected && u.kind === KIND.WORKER && mine(u))) hear('tap'), act(['order', selected]); };
   const improve = () => { if (!busy && !better.disabled) act(['upgrade'], () => { hear('upgrade'); const p = world.place(game.base).clone(); units.burst(p.setY(p.y + 1.2), '#ffd977', 40, 3); banner('A sede ficou mais forte', 1.8); }); };
   const power = (i) => {
@@ -654,6 +675,12 @@ async function start() {
   const head = { x: 0, y: 0, z: 0 };
   function pick(ev) {
     let best = -1, least = 1;
+    // While a road is being planned, a mine wins over whatever stands in front of it.
+    if (paving) {
+      let near = 30;
+      paving.forEach((wood, i) => { if (!wood || game.map.tiles[i] !== T.MINE) return; const p = world.place(i), low = world.toScreen(p), top = world.toScreen({ x: p.x, y: p.y + 1.7, z: p.z }), d = Math.min(Math.hypot(ev.clientX - low[0], ev.clientY - low[1]), Math.hypot((ev.clientX - top[0]) * .5, ev.clientY - top[1])); if (d < near) { near = d; best = i; } });
+      return best >= 0 ? best : world.pick(ev);
+    }
     for (const u of units.all.values()) {
       if (u.hidden) continue;
       const p = u.root.position, [x0, y0] = world.toScreen(p); Object.assign(head, { x: p.x, y: p.y + (.95 + u.tall) * u.size, z: p.z });
@@ -665,7 +692,7 @@ async function start() {
   }
   const view = $('view'); let down = null;
   view.addEventListener('contextmenu', (e) => e.preventDefault());
-  view.addEventListener('pointermove', (e) => { if (e.buttons || !game) return; const i = pick(e); if (i !== hovered) { hovered = i; world.point(i); if (!busy) describe(); } });
+  view.addEventListener('pointermove', (e) => { if (e.buttons || !game) return; const i = pick(e); if (i !== hovered) { hovered = i; world.point(i); if (paving && !busy) { way = i >= 0 && paving[i] ? rules.route(i) : null; paint(); } else if (!busy) describe(); } });
   view.addEventListener('pointerleave', () => { hovered = -1; world.point(-1); if (!busy) describe(); });
   view.addEventListener('pointerdown', (e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; });
   view.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 7) click(pick(e)); down = null; });
@@ -697,7 +724,7 @@ async function start() {
     if (e.key.toLowerCase() === 'm') { mute(); return; }
     if ($('game').hidden) return;
     if (e.target instanceof HTMLButtonElement && (e.key === ' ' || e.key === 'Enter' || e.key === 'Tab')) return;
-    const run = { ' ': endTurn, enter: endTurn, tab: nextUnit, a: auto, u: improve, q: () => power(0), w: () => power(1), e: () => power(2), escape: () => { if (aim) { aim = null; paint(); } else if (!busy) { hiring = -1; spots = null; choose(-1); } } }[e.key.toLowerCase()] ?? (KEYS.includes(e.key) ? () => hire(menu[KEYS.indexOf(e.key)]) : null);
+    const run = { ' ': endTurn, enter: endTurn, tab: nextUnit, a: auto, r: plan, u: improve, q: () => power(0), w: () => power(1), e: () => power(2), escape: () => { if (aim) { aim = null; paint(); } else if (!busy) { hiring = -1; spots = null; paving = way = null; choose(-1); } } }[e.key.toLowerCase()] ?? (KEYS.includes(e.key) ? () => hire(menu[KEYS.indexOf(e.key)]) : null);
     if (run) { e.preventDefault(); run(); }
   });
 
