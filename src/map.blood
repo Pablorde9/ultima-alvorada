@@ -221,6 +221,8 @@ pub const LEVEL: Land = Land { hills: 0.79, woods: 0.71, river: false, peaks: 3 
 pub const SIEGE: Land = Land { hills: 0.74, woods: 0.63, river: false, peaks: 3, town: true }
 /// Yehuling, the Wild Fox Ridge: grassland, and a mountain wall that is only crossed by its passes.
 pub const RIDGE: Land = Land { hills: 0.76, woods: 0.7, river: false, peaks: 2, ridge: true }
+/// Camulodunum, in the land of the Trinovantes: deep woods with clearings between them.
+pub const WILDS: Land = Land { hills: 0.78, woods: 0.52, river: false, peaks: 2 }
 /// The middle of the town.
 pub const TOWN: u64 = 190
 
@@ -418,8 +420,22 @@ test "Yehuling is crossed only by its passes" (seed: u64) {
     assert mines == MINES && near_wood >= 3 && passes >= 3 && passes <= 4
 }
 
+test "Camulodunum is wooded, but not shut" (seed: u64) {
+    let m = shape(seed, WILDS)
+    assert connected(m.tiles)
+    let mines: u64 = 0
+    let woods: u64 = 0
+    let open: u64 = 0
+    for cell in 0..alvorada.hex.COUNT {
+        if m.tiles[cell] == .Mine { mines += 1 }
+        if m.tiles[cell] == .Forest { woods += 1 }
+        if m.tiles[cell] == .Plain { open += 1 }
+    }
+    assert mines == MINES && woods > 40 && open > 60
+}
+
 test "an arena is fair and playable" (seed: u64) {
-    for land in [ISLAND, LEVEL, SIEGE, RIDGE] {
+    for land in [ISLAND, LEVEL, SIEGE, RIDGE, WILDS] {
         let m = arena(seed % 1000000, land)
         assert connected(m.tiles)
         assert m.tiles[BASE] == .Base && m.tiles[mirror(BASE)] == .Base && alvorada.hex.distance(BASE, mirror(BASE)) == 19

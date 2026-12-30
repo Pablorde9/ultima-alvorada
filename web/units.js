@@ -148,7 +148,7 @@ export function createUnits(world, stats) {
       for (const u of [...all.values()]) if (!ids.has(u.id)) remove(u);
       for (const unit of units) {
         const u = all.get(unit.id) ?? add(unit);
-        Object.assign(u, { rank: rankOf(unit), maxHp: unit.maxHp, stunned: unit.stunned, guarded: unit.guarded, lured: unit.lured, cell: unit.cell, hp: unit.hp, carry: unit.carry, wood: unit.wood, walking: 0 });
+        Object.assign(u, { rank: rankOf(unit), maxHp: unit.maxHp, stunned: unit.stunned, guarded: unit.guarded, blessed: unit.blessed, furious: unit.furious, lured: unit.lured, cell: unit.cell, hp: unit.hp, carry: unit.carry, wood: unit.wood, walking: 0 });
         world.place(unit.cell, u.root.position); u.root.scale.setScalar(u.size);
       }
     },

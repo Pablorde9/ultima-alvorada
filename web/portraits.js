@@ -26,8 +26,10 @@ export function takePortraits(stats, battle = 0, only = null) {
     hips.forEach((at) => g.add(mesh(f.leg(), at)));
     [f.left, f.right].forEach((make, i) => { const a = mesh(make(), arms[i]); a.rotation.x = side === SIDE.UNDEAD ? -.7 : -.25; g.add(a); });
     g.rotation.y = .5;
+    // Some are framed by hand: how much further away, how much higher, and who stands behind their horses.
+    const [far, up, back] = f.frame ?? [0, 0, 0]; g.position.set(-Math.sin(.5) * back, 0, -Math.cos(.5) * back);
     const mounted = f.hips ? .26 + (f.tall - .4) * .6 : 0;
-    return shoot(g, [0, .86 + mounted, 1.95 + mounted * 3.2 + (isBoss(k) && !f.hips ? .5 : 0)], [0, .66 + mounted, 0]);
+    return shoot(g, [0, .86 + mounted + up, 1.95 + mounted * 3.2 + far + (isBoss(k) && !f.hips ? .5 : 0)], [0, .66 + mounted + up, 0]);
   });
   if (only) { used.forEach((s) => s.dispose()); renderer.dispose(); renderer.forceContextLoss(); return { units, tiles: [] }; }
   const ground = (color, side = '#7d5638', h = .3) => { const g = new THREE.Group(), m = (c) => new THREE.MeshStandardMaterial({ color: c, flatShading: true }); g.add(mesh(new THREE.CylinderGeometry(1, 1, .1, 6), [0, 0, 0], m(color)), mesh(new THREE.CylinderGeometry(1, 1, h, 6), [0, -h / 2 - .05, 0], m(side))); return g; };
@@ -39,7 +41,7 @@ export function takePortraits(stats, battle = 0, only = null) {
   const water = ground('#3fa6b8', '#2c7f94', .1); water.add(mesh(models.lily(), [.2, .07, .2]));
   const bridge = ground('#3fa6b8', '#2c7f94', .1); bridge.add(mesh(models.bridge(), [0, .1, 0]));
   const mine = ground(land.mine, land.side); mine.add(mesh(models.mineRock()), mesh(models.crystals(), undefined, new THREE.MeshStandardMaterial({ color: '#ffb52e', emissive: '#ffb52e', emissiveIntensity: .4, flatShading: true })));
-  const hall = new THREE.Group(); hall.add(mesh([models.townHall, models.temple, models.praetorium, models.khanTent][battle]()), mesh([models.townWindows, models.templeLight, models.praetoriumLight, models.khanLight][battle](), undefined, glow('#ffd98a'))); hall.rotation.y = -.35;
+  const hall = new THREE.Group(); hall.add(mesh([models.townHall, models.temple, models.praetorium, models.khanTent, models.greatHouse][battle]()), mesh([models.townWindows, models.templeLight, models.praetoriumLight, models.khanLight, models.greatLight][battle](), undefined, glow('#ffd98a'))); hall.rotation.y = -.35;
   const tiles = [null, view(plain), view(forest, .25), view(hill), view(peak, .6), view(water), view(bridge, .1), view(mine, .1), shoot(hall, [0, 2.3, 5.3], [0, .95, 0])];
   used.forEach((s) => s.dispose()); renderer.dispose(); renderer.forceContextLoss();
   return { units, tiles };

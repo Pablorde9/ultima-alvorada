@@ -37,10 +37,10 @@ const HELP = (info) => [
 function fail(e) { console.error(e); $('error').textContent = `Algo deu errado: ${e.message}. Recarregue a página para continuar.`; $('error').hidden = false; }
 
 // What each kind sounds like when it attacks from afar, and when its blow lands.
-const GAIT = { [KIND.WORKER]: 'tools', [KIND.SWORD]: 'plate', [KIND.COMMANDER]: 'plate', [KIND.PHALANX]: 'plate', [KIND.COMPANION]: 'hoof', [KIND.ALEXANDER]: 'hoof', [KIND.DARIUS]: 'hoof', [KIND.VERCINGETORIX]: 'hoof', [KIND.RIDER]: 'hoof', [KIND.LANCER]: 'hoof', [KIND.GENGHIS]: 'hoof', [KIND.JIUJIN]: 'hoof', [KIND.LEGIONARY]: 'plate', [KIND.CAESAR]: 'plate', [KIND.BALLISTA]: 'tools', [KIND.ELEPHANT]: 'giant', [KIND.ARCHER]: 'soft', [KIND.HEALER]: 'staff', [KIND.KNIGHT]: 'hoof', [KIND.RUNNER]: 'patter', [KIND.BRUTE]: 'giant', [KIND.KING]: 'giant' };
+const GAIT = { [KIND.WORKER]: 'tools', [KIND.SWORD]: 'plate', [KIND.JOAN]: 'plate', [KIND.PHALANX]: 'plate', [KIND.COMPANION]: 'hoof', [KIND.ALEXANDER]: 'hoof', [KIND.DARIUS]: 'hoof', [KIND.VERCINGETORIX]: 'hoof', [KIND.RIDER]: 'hoof', [KIND.LANCER]: 'hoof', [KIND.GENGHIS]: 'hoof', [KIND.JIUJIN]: 'hoof', [KIND.WARRIOR]: 'soft', [KIND.CHARIOT]: 'hoof', [KIND.BOUDICA]: 'hoof', [KIND.FACILIS]: 'giant', [KIND.LEGIONARY]: 'plate', [KIND.CAESAR]: 'plate', [KIND.BALLISTA]: 'tools', [KIND.ELEPHANT]: 'giant', [KIND.ARCHER]: 'soft', [KIND.HEALER]: 'staff', [KIND.KNIGHT]: 'hoof', [KIND.RUNNER]: 'patter', [KIND.BRUTE]: 'giant', [KIND.GLASDALE]: 'giant' };
 const GROUND = { [T.FOREST]: 'leaves', [T.HILL]: 'rock', [T.MINE]: 'rock', [T.BRIDGE]: 'wood' };
-const SHOT = { [KIND.RIDER]: 'bow', [KIND.BALLISTA]: 'ballista', [KIND.ARCHER]: 'bow', [KIND.TOWER]: 'bow', [KIND.SPITTER]: 'spit' };
-const BLOW = { [KIND.RIDER]: 'arrow', [KIND.BALLISTA]: 'arrow', [KIND.ARCHER]: 'arrow', [KIND.TOWER]: 'arrow', [KIND.SPITTER]: 'splat' };
+const SHOT = { [KIND.RIDER]: 'bow', [KIND.BALLISTA]: 'ballista', [KIND.ARCHER]: 'bow', [KIND.TOWER]: 'bow', [KIND.SPITTER]: 'bow' };
+const BLOW = { [KIND.RIDER]: 'arrow', [KIND.BALLISTA]: 'arrow', [KIND.ARCHER]: 'arrow', [KIND.TOWER]: 'arrow', [KIND.SPITTER]: 'arrow' };
 
 async function start() {
   const sound = createSound();
@@ -56,9 +56,9 @@ async function start() {
   /// The other player has the turn: look, but give no orders.
   const waiting = () => !!net && game.now !== viewer;
   /// Soldiers and workers have names; the commander is known by everyone.
-  const rankName = (kind, rank, host = game.host) => (rank === 1 && (kind === KIND.BALLISTA || kind === KIND.HEALER && host % 3 === 0) ? 'veterana' : RANKS[rank]);
+  const rankName = (kind, rank, host = game.host) => (rank === 1 && (kind === KIND.JOAN || kind === KIND.BOUDICA || kind === KIND.BALLISTA || kind === KIND.HEALER && host !== 1 && host !== 2) ? 'veterana' : RANKS[rank]);
   const isPerson = (u) => rules.stats[u.kind].side === SIDE.PEOPLE && !isLeader(u.kind);
-  const BEARDED = new Set([KIND.SWORD, KIND.ARCHER, KIND.PHALANX, KIND.COMPANION, KIND.LEGIONARY, KIND.RIDER, KIND.LANCER]);
+  const BEARDED = new Set([KIND.SWORD, KIND.ARCHER, KIND.CHARIOT, KIND.PHALANX, KIND.COMPANION, KIND.LEGIONARY, KIND.RIDER, KIND.LANCER]);
   units.looks = (u) => { if (!isPerson(u)) return null; const n = (u.id * 37 + 11) % 60; return { size: .94 + (n % 7) * .02, beard: BEARDED.has(u.kind) && n % 5 < 4 ? n % 5 : -1, scarf: n % 3 === 0 ? n % 4 : -1 }; };
   world.onFilm = (on) => document.body.classList.toggle('film', on);
   const side = (kind) => rules.stats[kind].side, isUndead = (kind) => side(kind) === SIDE.UNDEAD;
@@ -70,7 +70,7 @@ async function start() {
   hud.isFoe = isFoe; hud.colorOf = (u) => (game.mode && !isUndead(u.kind) ? TEAM[u.owner] : null);
   hud.isUndead = isUndead; hud.isKing = isBoss; hud.isBuilding = (kind) => side(kind) === SIDE.BUILDING;
   /// Why a power cannot be used now, by its code; the rest just lack someone near.
-  const IDLE = { 5: 'Nenhum morto cercado por dois dos seus', 6: 'Precisa de um soldado por perto e de mortos a até 8 casas', 7: 'Nada para consertar nem alvo ao alcance das máquinas', 8: 'Exército cheio, ou sem espaço ao lado dele', 9: 'Nenhum morto a até 4 casas', 10: 'Nenhum arqueiro por perto tem alvo', 11: 'Nenhum cavaleiro por perto já se moveu' };
+  const IDLE = { 5: 'Nenhum morto cercado por dois dos seus', 6: 'Precisa de um soldado por perto e de mortos a até 8 casas', 7: 'Nada para consertar nem alvo ao alcance das máquinas', 8: 'Exército cheio, ou sem espaço ao lado dele', 9: 'Nenhum morto a até 4 casas', 10: 'Nenhum arqueiro por perto tem alvo', 11: 'Nenhum cavaleiro por perto já se moveu', 12: 'Precisa de um dos seus por perto e de inimigos a até 8 casas', 13: 'Guardado para quando ela precisar', 14: 'Precisa de um dos seus por perto e de inimigos a até 8 casas', 15: 'Nenhum inimigo na floresta, nem construção inimiga, a até 4 casas' };
   let battle = 0, info = BATTLES[0], camp = BATTLES[0], pictures;
   const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
   // The part of the price that cannot be paid is shown in red.
@@ -103,7 +103,7 @@ async function start() {
     tip(better, () => ['Melhorar a sede', '15 a mais de resistência e 1 a mais de dano para todos.', !game.price ? 'Nível máximo' : lacks(game.price, game.price), game.price ? price(game.price, game.price) : '']);
     camp.powers.forEach((code, i) => {
       const [name, what] = POWERS[code], b = document.createElement('button'); b.className = 'order'; b.setAttribute('aria-label', name); b.innerHTML = `${icon(`p${code}`)}<em hidden></em>`; b.onclick = () => { b.blur(); power(i); }; $('powers').append(b);
-      tip(b, () => [`${name} (${'QWE'[i]})`, `${what}. Usa a ação dele.`, game.wait[i] ? `Pronto em ${game.wait[i]} ${game.wait[i] === 1 ? 'turno' : 'turnos'}` : game.ready[i] ? '' : game.units.some((u) => isLeader(u.kind) && mine(u) && u.acted) ? 'Ele já agiu neste turno' : IDLE[code] ?? 'Ninguém ao alcance']);
+      tip(b, () => [`${name} (${'QWE'[i]})`, `${what}. ${code === 13 ? 'Acontece sozinho' : `Usa a ação ${camp.her ? 'dela' : 'dele'}`}.`, game.wait[i] > 30 ? 'Já aconteceu nesta partida' : game.wait[i] ? `Pronto em ${game.wait[i]} ${game.wait[i] === 1 ? 'turno' : 'turnos'}` : game.ready[i] ? '' : game.units.some((u) => isLeader(u.kind) && mine(u) && u.acted) && code !== 13 ? `${camp.her ? 'Ela' : 'Ele'} já agiu neste turno` : IDLE[code] ?? 'Ninguém ao alcance']);
     });
   }
   const albums = new Map();
@@ -200,7 +200,7 @@ async function start() {
     $('end').disabled = busy || waiting(); wire();
     const chief = game.units.find((u) => u.id === selected && isLeader(u.kind) && mine(u));
     $('powers').hidden = !chief || busy || game.now !== viewer;
-    [...$('powers').children].forEach((b, i) => { b.disabled = !game.ready[i]; b.setAttribute('aria-pressed', !!aim && powerCode(i) === 4); b.lastElementChild.hidden = !game.wait[i]; b.lastElementChild.textContent = game.wait[i]; });
+    [...$('powers').children].forEach((b, i) => { b.disabled = !game.ready[i]; b.classList.toggle('kept', powerCode(i) === 13 && !game.wait[i]); b.setAttribute('aria-pressed', !!aim && powerCode(i) === 4); b.lastElementChild.hidden = !game.wait[i] || game.wait[i] > 30; b.lastElementChild.textContent = game.wait[i]; });
   }
   function allowed(k) {
     const t = rules.stats[k];
@@ -233,7 +233,7 @@ async function start() {
       : !me ? (hud.ready.size ? 'Clique em uma unidade com losango amarelo para dar ordens.' : 'Encerre o turno quando estiver pronto.')
         : !mine(me) ? (isUndead(me.kind) ? 'Em roxo, até onde ele alcança neste turno.' : `É do ${playerName(me.owner)}. Em roxo, até onde alcança.`) : side(me.kind) === SIDE.BUILDING ? camp.about[me.kind] + '.'
           : me.kind === KIND.WORKER ? (me.order === NONE ? 'Parado. Clique em uma mina ou floresta para trabalhar nela.' : 'Trabalha sozinho. Clique em outra mina ou floresta para trocar, ou em uma casa azul para tirá-lo daqui.')
-            : isLeader(me.kind) && !me.acted ? 'Azul move, vermelho ataca. Um poder usa a ação, mas ele pode andar antes.' : me.acted ? (me.ride ? 'Já agiu, mas ainda pode cavalgar até uma casa azul.' : 'Esta unidade já agiu neste turno.') : me.kind === KIND.HEALER ? 'Azul move, verde cura.' : 'Azul move, vermelho ataca.';
+            : isLeader(me.kind) && !me.acted ? 'Azul move, vermelho ataca. Um poder usa a ação, mas dá para andar antes.' : me.acted ? (me.ride ? 'Já agiu, mas ainda pode cavalgar até uma casa azul.' : 'Esta unidade já agiu neste turno.') : me.kind === KIND.HEALER ? 'Azul move, verde cura.' : 'Azul move, vermelho ataca.';
   }
   function meter(box, now, max, kind = '') { box.className = `meter ${kind}`; box.firstElementChild.style.width = `${100 * now / max}%`; box.lastElementChild.textContent = `${now} / ${max}`; }
   /// The card shows what is under the pointer, else who is selected, else nothing: the map comes first.
@@ -253,7 +253,7 @@ async function start() {
       if (s.range > 1) numbers.push(['range', s.range, 'Alcance']);
       if (side(u.kind) === SIDE.PEOPLE && u.kind !== KIND.WORKER) numbers.push(['rank', u.xp >= 9 ? 'máx.' : `${u.xp}/${u.xp >= 4 ? 9 : 4}`, 'Experiência para a próxima patente']);
       if (u.carry) numbers.push([u.wood ? 'wood' : 'gold', u.carry, 'Carregando']);
-      text = u.stunned ? isUndead(u.kind) ? 'Atordoado: perde o próximo turno.' : 'Atordoado: não pode andar no próximo turno.' : u.lured > 1 ? (isUndead(u.kind) ? 'Caiu na retirada fingida: vai perseguir Gêngis e esquecer o resto.' : 'Caiu na retirada fingida: sofre 2 a mais de dano no próximo turno.') : u.lured ? 'Espalhado depois da perseguição: sofre 2 a mais de dano neste turno.' : words.about[u.kind];
+      text = u.stunned ? isUndead(u.kind) ? 'Atordoado: perde o próximo turno.' : 'Atordoado: não pode andar no próximo turno.' : u.lured > 1 ? (isUndead(u.kind) ? 'Caiu na retirada fingida: vai perseguir Gêngis e esquecer o resto.' : 'Caiu na retirada fingida: sofre 2 a mais de dano no próximo turno.') : u.lured ? 'Espalhado depois da perseguição: sofre 2 a mais de dano neste turno.' : u.blessed ? 'Sob o estandarte: causa 1 a mais e sofre 1 a menos de dano até o próximo turno.' : u.furious ? 'Em fúria: causa 2 a mais e sofre 2 a mais de dano até o próximo turno.' : words.about[u.kind];
     } else {
       const cell = hovered >= 0 && game.map.tiles[hovered] !== T.VOID ? hovered : game.base, t = game.map.tiles[cell];
       picture = pictures.tiles[t]; [name, text] = TILE[t]; const whose = game.camps[hallOf(cell)]; if (t === T.BASE) { name = BATTLES[whose.host].base; if (game.mode === MODE.DUEL) text = hallOf(cell) === viewer ? 'Se ela cair, você perde. Seus feridos ao lado recuperam 2 de vida por turno.' : 'Derrube-a para vencer o duelo.'; picture = album(whose.host).tiles[t]; }
@@ -328,7 +328,7 @@ async function start() {
         if (GAIT[u.kind] === 'giant') world.shake(isBoss(u.kind) ? .14 : .06); if (isUndead(u.kind) && Math.random() < .12) say(u, 'moan', { wordless: true, soft: .7 });
         await units.walk(u, e.other, pace); u.hidden = now; }
       }
-      if (e.type === 'cast') { say(u, 'cast', { main: true, pick: e.amount }); hear(['whirl', 'cry', 'flash', 'slam', 'charge', 'hammer', 'testudo', 'machines', 'cry', 'retreat', 'volley', 'gallop'][e.amount], u.root.position); const [name, , color, reach] = POWERS[e.amount]; u.hidden = false; if (name) hud.float(u.root.position.clone().setY(u.root.position.y + 1), name, color); if (e.amount !== 1) world.shake(e.amount === 3 ? .6 : .35); await units.pulse(u.root.position, color, reach); continue; }
+      if (e.type === 'cast') { say(u, 'cast', { main: true, pick: e.amount }); hear(['whirl', 'cry', 'flash', 'slam', 'charge', 'hammer', 'testudo', 'machines', 'cry', 'retreat', 'volley', 'gallop', 'banner', 'miracle', 'fury', 'fire'][e.amount], u.root.position); const [name, , color, reach] = POWERS[e.amount]; if (e.amount !== 13) u.hidden = false; else u.hp = Math.min(8, u.maxHp); if (name) hud.float(u.root.position.clone().setY(u.root.position.y + 1), name, color); if (e.amount !== 1) world.shake(e.amount === 3 ? .6 : .35); await units.pulse(u.root.position, color, reach); continue; }
       if (u && e.type !== 'step') units.rest(u);
       if (e.type === 'strike') {
         const t = units.get(e.other); if (!t) continue;
@@ -337,9 +337,9 @@ async function start() {
         const dies = group.some((x) => x.type === 'die' && x.unit === e.other);
         const hit = ranged(u.kind) ? units.shoot : units.blow;
         const at = power ? (_, __, land) => land() : hit;
-        if (!power && SHOT[u.kind]) hear(battle && u.kind === KIND.SPITTER ? 'bow' : SHOT[u.kind], u.root.position);
+        if (!power && SHOT[u.kind]) hear(SHOT[u.kind], u.root.position);
         await at(u, t.root.position, () => {
-          if (!power || e === group.find((x) => x.type === 'strike')) hear(side(t.kind) === SIDE.BUILDING ? 'stone' : battle && u.kind === KIND.SPITTER ? 'arrow' : BLOW[u.kind] ?? (isUndead(u.kind) ? 'claw' : 'blade'), t.root.position);
+          if (!power || e === group.find((x) => x.type === 'strike')) hear(side(t.kind) === SIDE.BUILDING ? 'stone' : BLOW[u.kind] ?? (isUndead(u.kind) ? 'claw' : 'blade'), t.root.position);
           t.hp = Math.max(0, t.hp - e.amount); hud.float(t.root.position, `−${e.amount}`, isUndead(t.kind) ? '#fff3c4' : '#ff8a70');
           units.burst(t.root.position.clone().setY(t.root.position.y + .8), isUndead(t.kind) ? '#8fbf5a' : side(t.kind) === SIDE.BUILDING ? '#a59aa5' : '#d8372c', 12);
           if (!dies) { units.flinch(t); say(t, 'hurt', { grunt: true }); }
@@ -347,7 +347,7 @@ async function start() {
       }
       if (e.type === 'die') { const t = units.get(e.unit); if (t?.hidden) { if (isPerson(t)) bury(t); units.remove(t); } else if (t) { hear(side(t.kind) === SIDE.BUILDING || isBoss(t.kind) || t.kind === KIND.ELEPHANT ? 'collapse' : isUndead(t.kind) ? 'bones' : 'fall', t.root.position); if (isPerson(t)) bury(t); else if (isFoe(t) && me && isPerson(me) && !replaying && !net) people.kill(me); units.die(t); if (isUndead(t.kind) && Math.random() < .5) say(me, 'kill'); } }
       if (e.type === 'hall') { const p = world.place(e.other).clone(); await (power ? (_, __, land) => land() : ranged(u.kind) ? units.shoot : units.blow)(u, p, () => { hear('hall', p); hp[hallOf(e.other)] -= e.amount; hud.float(p.clone().setY(p.y + 1.6), `−${e.amount}`, '#ff8a70'); units.burst(p.clone().setY(p.y + .9), '#c9a26b', 16, 2.6); world.shake(.45); numbers(); }); }
-      if (e.type === 'promote' && u) { setTimeout(() => say(u, 'promote', { main: true }), 350); u.rank = e.amount; u.maxHp += 2; u.hp += 2; hear('promote', u.root.position); hud.float(u.root.position.clone().setY(u.root.position.y + 1), e.amount === 2 ? 'Elite!' : 'Promovido!', '#ffd75e'); units.pulse(u.root.position, '#ffd75e', .8); }
+      if (e.type === 'promote' && u) { setTimeout(() => say(u, 'promote', { main: true }), 350); u.rank = e.amount; u.maxHp += 2; u.hp += 2; hear('promote', u.root.position); hud.float(u.root.position.clone().setY(u.root.position.y + 1), e.amount === 2 ? 'Elite!' : rankName(u.kind, 1, u.host) === 'veterana' ? 'Promovida!' : 'Promovido!', '#ffd75e'); units.pulse(u.root.position, '#ffd75e', .8); }
       if (e.type === 'mine') { const p = world.place(e.other); const wood = game.map.tiles[e.other] === T.FOREST; await units.blow(u, p, () => { hear(wood ? 'chop' : 'pick', p); u.carry = e.amount; u.wood = wood; units.burst(p.clone().setY(p.y + .6), wood ? '#5b9a3f' : '#ffc23d', 18, 2.4); hud.float(p, `+${e.amount}`, wood ? '#e8b27a' : '#ffd34f'); }); }
       if (e.type === 'deliver') { const p = world.place(game.camps[u.owner].base).clone(); hear(e.other ? 'logs' : 'coins', p); u.carry = 0; hud.float(p.clone().setY(p.y + 1.6), `+${e.amount} de ${e.other ? 'madeira' : 'ouro'}`, e.other ? '#e8b27a' : '#ffd34f'); units.burst(p.clone().setY(p.y + 1), e.other ? '#b9793f' : '#ffc23d', 10); }
       if (e.type === 'heal' && u) { hear('heal', u.root.position); u.hp += e.amount; hud.float(u.root.position, `+${e.amount}`, '#8cf08a'); }
@@ -626,9 +626,9 @@ async function start() {
   });
 
   // --- Commanders ---
-  let picked = 1, mode = MODE.SOLO, team = [1, 3]; const faces = {}, ORDER = [1, 2, 3, 0];
+  let picked = 1, mode = MODE.SOLO, team = [1, 3]; const faces = {}, ORDER = [0, 4, 1, 2, 3];
   const face = (id) => (faces[id] ??= (albums.get(id) ?? takePortraits(rules.stats, id, [BATTLES[id].leader])).units[BATTLES[id].leader]);
-  const powersOf = (b) => b.powers.map((p) => `<li>${icon(`p${p}`)}<span><b>${POWERS[p][0]}.</b> ${POWERS[p][1]}.</span></li>`).join('');
+  const powersOf = (b) => b.powers.map((p) => `<li>${icon(`p${p}`)}<span><b>${POWERS[p][0]}${POWERS[p][0].endsWith('!') ? '' : '.'}</b> ${POWERS[p][1]}.</span></li>`).join('');
   const RULES = {
     [MODE.COOP]: ['Juntos', 'Uma base, dois exércitos. Cada um tem seu comandante, seu ouro e sua madeira, e joga na sua vez. A sede, a visão e a derrota são dos dois. As hordas são maiores.'],
     [MODE.DUEL]: ['Duelo', 'Duas bases em um campo espelhado, e os mortos contra todos. Vence quem derrubar a base do outro.\nNo meio fica o Portal dos Mortos: quem tiver gente nele, sozinho, manda todos eles contra o rival e não é atacado por eles.\nCada um só vê o que seu exército vê.'],
@@ -648,7 +648,7 @@ async function start() {
   }
   function listBattles() {
     $('generals').innerHTML = ORDER.map((id) => `<button data-battle="${id}"><img src="${face(id)}" alt=""><b>${BATTLES[id].title}</b><small>${BATTLES[id].style}</small></button>`).join('');
-    $('teams').innerHTML = [0, 1].map((p) => `<h3${p ? ' class="other"' : ''} style="--team:${TEAM[p]}">${PLAYER[p]}</h3><div class="side${p ? ' other' : ''}" style="--team:${TEAM[p]}">${ORDER.map((id) => `<button data-player="${p}" data-battle="${id}"><img src="${face(id)}" alt=""><b>${BATTLES[id].title}</b></button>`).join('')}</div>`).join('') + `<h3>Campo de batalha</h3><div id="lands" class="pick">${ORDER.map((id) => `<button data-battle="${id}">${BATTLES[id].place}</button>`).join('')}</div>`;
+    $('teams').innerHTML = [0, 1].map((p) => `<h3${p ? ' class="other"' : ''} style="--team:${TEAM[p]}">${PLAYER[p]}</h3><div class="side${p ? ' other' : ''}" style="--team:${TEAM[p]}">${ORDER.map((id) => `<button data-player="${p}" data-battle="${id}"><img src="${face(id)}" alt=""><b>${BATTLES[id].title.split(',')[0]}</b></button>`).join('')}</div>`).join('') + `<h3>Campo de batalha</h3><div id="lands" class="pick">${ORDER.map((id) => `<button data-battle="${id}">${BATTLES[id].place}</button>`).join('')}</div>`;
     for (const c of document.querySelectorAll('#generals button, #lands button')) c.onclick = () => { hear('tap'); showBattle(+c.dataset.battle); };
     for (const c of document.querySelectorAll('#teams .side button')) c.onclick = () => { hear('tap'); team[c.dataset.player] = +c.dataset.battle; showBattle(picked); };
     for (const c of document.querySelectorAll('#modes button')) c.onclick = () => { hear('tap'); mode = +c.dataset.mode; showBattle(picked); };
@@ -714,7 +714,7 @@ async function start() {
   function greet(room, link) {
     if (room.rules !== rules.edition) { trouble('old'); return; }
     let mineNow = team[0]; const b = BATTLES[room.battle], faces = document.createElement('div'); faces.className = 'side'; faces.style.setProperty('--team', TEAM[1]);
-    faces.innerHTML = ORDER.map((id) => `<button data-battle="${id}"><img src="${face(id)}" alt=""><b>${BATTLES[id].title}</b></button>`).join('');
+    faces.innerHTML = ORDER.map((id) => `<button data-battle="${id}"><img src="${face(id)}" alt=""><b>${BATTLES[id].title.split(',')[0]}</b></button>`).join('');
     const mark = () => { for (const c of faces.children) c.setAttribute('aria-pressed', +c.dataset.battle === mineNow); }; for (const c of faces.children) c.onclick = () => { hear('tap'); mineNow = +c.dataset.battle; mark(); }; mark();
     const h = document.createElement('h3'); h.textContent = 'Seu comandante'; const [name, how] = RULES[room.mode];
     sheet(room.mode === MODE.DUEL ? 'Você foi desafiado' : 'Pediram sua ajuda', `${name}, em ${b.place}${room.easy ? ', no fácil' : ''}. ${room.mode === MODE.DUEL ? 'Seu rival' : 'Seu aliado'} joga com ${BATTLES[room.hosts[0]].title} e começa.\n${how}`, h, faces, row(push('Entrar na partida', (x) => { x.disabled = true; link.sit(mineNow); setTimeout(() => { x.disabled = false; }, 3000); }, true)));

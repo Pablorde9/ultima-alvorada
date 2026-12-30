@@ -1,9 +1,9 @@
 // The only door to the game rules, which are written in Blood (see ../src/wasm.blood).
 import { markOf } from './online.js';
 const HEADER = 32, UNIT = 12, SIZE = 3103, PAIR = 3077, EVENTS = 16384;
-export const KIND = { WORKER: 0, SWORD: 1, ZOMBIE: 2, ARCHER: 3, KNIGHT: 4, HEALER: 5, RUNNER: 6, BRUTE: 7, SPITTER: 8, WALL: 9, TOWER: 10, BARRACKS: 11, HOUSE: 12, TORCH: 13, COMMANDER: 14, KING: 15, PHALANX: 16, COMPANION: 17, ALEXANDER: 18, ELEPHANT: 19, DARIUS: 20, LEGIONARY: 21, BALLISTA: 22, CAESAR: 23, VERCINGETORIX: 24, RIDER: 25, LANCER: 26, GENGHIS: 27, JIUJIN: 28 };
-export const isLeader = (kind) => kind === KIND.COMMANDER || kind === KIND.ALEXANDER || kind === KIND.CAESAR || kind === KIND.GENGHIS;
-export const isBoss = (kind) => kind === KIND.KING || kind === KIND.DARIUS || kind === KIND.VERCINGETORIX || kind === KIND.JIUJIN;
+export const KIND = { WORKER: 0, SWORD: 1, ZOMBIE: 2, ARCHER: 3, KNIGHT: 4, HEALER: 5, RUNNER: 6, BRUTE: 7, SPITTER: 8, WALL: 9, TOWER: 10, BARRACKS: 11, HOUSE: 12, TORCH: 13, JOAN: 14, GLASDALE: 15, PHALANX: 16, COMPANION: 17, ALEXANDER: 18, ELEPHANT: 19, DARIUS: 20, LEGIONARY: 21, BALLISTA: 22, CAESAR: 23, VERCINGETORIX: 24, RIDER: 25, LANCER: 26, GENGHIS: 27, JIUJIN: 28, WARRIOR: 29, CHARIOT: 30, BOUDICA: 31, FACILIS: 32 };
+export const isLeader = (kind) => kind === KIND.JOAN || kind === KIND.ALEXANDER || kind === KIND.CAESAR || kind === KIND.GENGHIS || kind === KIND.BOUDICA;
+export const isBoss = (kind) => kind === KIND.GLASDALE || kind === KIND.DARIUS || kind === KIND.VERCINGETORIX || kind === KIND.JIUJIN || kind === KIND.FACILIS;
 export const SIDE = { PEOPLE: 0, BUILDING: 1, UNDEAD: 2 };
 export const NONE = 65535;
 export const CHOICE = { NOTHING: 0, MOVE: 1, ATTACK: 2, MINE: 3, DELIVER: 4, HEAL: 5 };
@@ -30,7 +30,7 @@ export async function loadRules() {
     const v = new DataView(read(out, 8 * count).buffer);
     return Array.from({ length: count }, (_, i) => ({ type: EVENT[v.getUint8(8 * i)], amount: v.getUint8(8 * i + 1), unit: v.getUint16(8 * i + 2, true), other: v.getUint16(8 * i + 4, true) }));
   };
-  const stats = Array.from({ length: 29 }, (_, k) => { e.ua_stats(k, out, 8); const [cost, wood, hp, damage, move, range, barracks, side] = read(out, 8); return { cost, wood, hp, damage, move, range, barracks: !!barracks, side }; }), kindSide = stats.map((s) => s.side);
+  const stats = Array.from({ length: 33 }, (_, k) => { e.ua_stats(k, out, 8); const [cost, wood, hp, damage, move, range, barracks, side] = read(out, 8); return { cost, wood, hp, damage, move, range, barracks: !!barracks, side }; }), kindSide = stats.map((s) => s.side);
   const self = {
     /// Tells one edition of the rules from another.
     edition: markOf(new Uint8Array(code)),
@@ -59,7 +59,7 @@ export async function loadRules() {
       const units = Array.from({ length: b[3] }, (_, i) => {
         const at = HEADER + 3 * n + UNIT * i;
         const kind = b[at + 4], owner = b[at + 7] >> 4, dead = kindSide[kind] === SIDE.UNDEAD;
-        return { owner, host: dead ? b[23] : camps[owner].host, id: two(at), cell: two(at + 2), kind, hp: b[at + 5], maxHp: b[at + 6], carry: b[at + 7] & 15, wood: !!(b[at + 9] & 1), xp: b[at + 9] >> 1, moved: !!(b[at + 8] & 1), acted: !!(b[at + 8] & 2), stunned: !!(b[at + 8] & 4), guarded: !!(b[at + 8] & 8), ride: b[at + 8] >> 4 & 3, lured: b[at + 8] >> 6, order: two(at + 10) };
+        return { owner, host: dead ? b[23] : camps[owner].host, id: two(at), cell: two(at + 2), kind, hp: b[at + 5], maxHp: b[at + 6], carry: b[at + 7] & 15, wood: !!(b[at + 9] & 1), xp: b[at + 9] >> 1 & 15, blessed: !!(b[at + 9] & 32), furious: !!(b[at + 9] & 64), moved: !!(b[at + 8] & 1), acted: !!(b[at + 8] & 2), stunned: !!(b[at + 8] & 4), guarded: !!(b[at + 8] & 8), ride: b[at + 8] >> 4 & 3, lured: b[at + 8] >> 6, order: two(at + 10) };
       });
       return { turn: b[0], status: ['playing', 'won', 'lost'][b[1]], hall: own.hall, gold: own.gold, kills: own.kills, seed: two(10) + two(12) * 65536, easy: b[14] === 1, battle: b[23], level: own.level, wood: own.wood, army: b[18], armyMax: b[19], hallMax: own.hallMax, price: b[21], barracks: !!b[22], wait: own.wait, mode, now, me, camps, base: own.base, host: own.host, winner: b[PAIR + 2], holder: b[31], ready: [b[28], b[29], b[30]], kingTurn: b[27], units,
         map: { tiles: b.slice(HEADER, HEADER + n), lift: b.slice(HEADER + n, HEADER + 2 * n), gold: b.slice(HEADER + 2 * n, HEADER + 3 * n) } };

@@ -176,24 +176,25 @@ export const figures = [
     body: () => mergeGeometries([tube(.2, .26, .1, 6, '#7f7984', 0, .05, 0), tube(.045, .06, .7, 6, '#6b4325', 0, .42, 0), tube(.13, .07, .12, 6, '#4b525f', 0, .8, 0)]),
     eyes: () => mergeGeometries([paint(new THREE.OctahedronGeometry(.11).scale(1, 1.8, 1).translate(0, .98, 0), '#ffffff')]),
   },
-  { // commander, with cape, crown and banner
-    size: 1.16, tall: .25,
-    body: () => mergeGeometries([box(.32, .35, .21, '#f0c34c', 0, .49, 0), box(.2, .3, .22, '#b3282d', 0, .47, .005), box(.34, .06, .23, '#5b3820', 0, .35, 0), ...helm('#f4f6fb'), box(.17, .03, .06, '#2a2f38', 0, .78, .1),
-      ...[0, 1, 2, 3, 4].map((i) => cone(.035, .12, 4, '#ffd34f', Math.sin(i * 1.257) * .1, .96, Math.cos(i * 1.257) * .1 - .015)),
-      paint(new THREE.BoxGeometry(.36, .55, .03).rotateX(.2).translate(0, .4, -.17), '#b3282d'), ball(.085, '#f4f6fb', -.19, .64, 0), ball(.085, '#f4f6fb', .19, .64, 0),
-      box(.025, 1.05, .025, '#6b4528', -.1, .95, -.16), box(.3, .24, .015, '#b3282d', -.26, 1.33, -.16), box(.1, .1, .02, '#ffd34f', -.26, 1.33, -.155, 0, .785)]),
-    leg: () => leg('#dce3ec', '#8a94a3'),
-    left: () => arm('#f0c34c', '#dce3ec', [paint(new THREE.CylinderGeometry(.18, .18, .04, 8).rotateX(Math.PI / 2).translate(-.04, -.2, .09), '#b3282d'), ball(.06, '#ffd34f', -.04, -.2, .11)]),
-    right: () => arm('#f0c34c', '#dce3ec', [box(.05, .05, .62, '#f7fbff', 0, -.28, .36), box(.2, .05, .05, '#ffd34f', 0, -.28, .07)]),
+  { // Joan of Arc: plate armour, cropped hair and the white banner she said she loved more than her sword
+    size: 1.16, tall: .45, frame: [.5, .19, 0],
+    body: () => { const STEEL = '#dfe6ee', HAIR = '#3a2418', WHITE = '#fbf8ef', LILY = '#e2b23c'; const lily = (x, y) => [box(.022, .08, .012, LILY, x, y, -.085), box(.05, .02, .012, LILY, x, y - .012, -.085), box(.018, .05, .012, LILY, x - .024, y + .012, -.085, 0, .5), box(.018, .05, .012, LILY, x + .024, y + .012, -.085, 0, -.5)]; return mergeGeometries([
+      box(.29, .3, .2, STEEL, 0, .52, 0), box(.05, .3, .215, '#c3ccd8', 0, .52, 0), box(.3, .045, .22, '#8a94a3', 0, .39, 0), ...[-.1, 0, .1].map((x) => box(.09, .11, .215, STEEL, x, .315, 0)), ball(.085, STEEL, -.19, .65, 0), ball(.085, STEEL, .19, .65, 0), tube(.085, .1, .05, 8, '#c3ccd8', 0, .685, 0),
+      ball(.12, skin, 0, .79, 0), ball(.137, HAIR, 0, .825, -.025), box(.05, .13, .13, HAIR, -.115, .77, -.02), box(.05, .13, .13, HAIR, .115, .77, -.02), box(.2, .045, .05, HAIR, 0, .872, .1), box(.03, .025, .02, '#2a2f38', -.045, .795, .112), box(.03, .025, .02, '#2a2f38', .045, .795, .112),
+      paint(new THREE.BoxGeometry(.33, .46, .03).rotateX(.18).translate(0, .43, -.16), '#2f55a8'), box(.34, .035, .035, LILY, 0, .645, -.115),
+      box(.028, 1.5, .028, '#8a5c33', .25, .85, -.1), cone(.04, .14, 5, STEEL, .25, 1.66, -.1), box(.58, .36, .018, WHITE, -.05, 1.32, -.1), paint(new THREE.ConeGeometry(.18, .24, 3).rotateZ(Math.PI / 2).scale(1, 1, .05).translate(-.45, 1.32, -.1), WHITE), box(.58, .022, .024, LILY, -.05, 1.5, -.1), box(.58, .022, .024, LILY, -.05, 1.14, -.1), ...lily(.12, 1.37), ...lily(-.05, 1.27), ...lily(-.22, 1.37)]); },
+    leg: () => leg('#dfe6ee', '#8a94a3'),
+    left: () => arm('#dfe6ee', '#aab4c2'),
+    right: () => arm('#dfe6ee', '#aab4c2', [box(.045, .025, .6, '#f7fbff', 0, -.28, .36), box(.18, .045, .045, '#e2b23c', 0, -.28, .07)]),
   },
-  { // King of the Dead
-    ...corpse('#3b2c54', '#b9c9a0', 1.35), size: 1.85, tall: .3,
-    body: () => mergeGeometries([corpse('#3b2c54', '#b9c9a0', 1.35).body(), paint(new THREE.ConeGeometry(.33, .62, 8, 1, true).translate(0, .33, -.02), '#2d2142'), paint(new THREE.BoxGeometry(.46, .72, .03).rotateX(.24).translate(0, .4, -.2), '#5d1f3c'),
-      tube(.145, .13, .07, 8, '#c99a35', 0, .88, .08), ...Array.from({ length: 7 }, (_, i) => cone(.03, .17, 4, '#e2b545', Math.sin(i * .898) * .125, .98, Math.cos(i * .898) * .125 + .08)),
-      ...[-1, 1].flatMap((k) => [cone(.07, .26, 5, '#d8d3c4', k * .25, .76, -.03, 0), ball(.1, '#6a5a86', k * .24, .63, 0)]), ...[.38, .47, .56].map((y) => box(.27, .025, .02, '#d8d3c4', 0, y, .155))]),
-    eyes: () => mergeGeometries([box(.05, .045, .02, '#ffffff', -.05, .77, .225), box(.05, .045, .02, '#ffffff', .05, .77, .225), ball(.07, '#ffffff', 0, .52, .13)]),
-    shoulders: [[-.27, .62, 0], [.27, .62, 0]],
-    right: () => arm('#3b2c54', '#b9c9a0', [box(.05, .05, 1.0, '#4a3a4f', 0, -.3, .3), paint(new THREE.TorusGeometry(.33, .04, 4, 9, 2.1).rotateY(Math.PI / 2).translate(0, -.34, .6), '#dfe9ff')]),
+  { // William Glasdale, back from the bottom of the Loire in the armour that drowned him
+    ...corpse('#4d5b63', '#8fae9e', 1.35), size: 1.8, tall: .3,
+    body: () => { const RUST = '#7d4a33', PLATE = '#56636b', WEED = '#3f7a4c'; return mergeGeometries([paint(new THREE.BoxGeometry(.4, .4, .25).rotateX(.16).translate(0, .5, 0), PLATE), paint(new THREE.BoxGeometry(.3, .44, .27).rotateX(.16).translate(0, .45, .005), '#d5d8cc'), paint(new THREE.BoxGeometry(.075, .44, .28).rotateX(.16).translate(0, .45, .008), '#a8322f'), paint(new THREE.BoxGeometry(.3, .075, .28).rotateX(.16).translate(0, .52, .012), '#a8322f'), box(.42, .06, .28, RUST, 0, .33, -.02),
+      ...[-1, 1].flatMap((k) => [ball(.13, PLATE, k * .26, .68, 0), box(.09, .06, .14, RUST, k * .27, .76, 0)]), tube(.1, .13, .08, 8, RUST, 0, .73, .04), ball(.155, PLATE, 0, .85, .06, 1.1), paint(new THREE.ConeGeometry(.12, .2, 6).rotateX(1.75).translate(0, .82, .22), '#6d7a82'), box(.24, .03, .05, '#14191d', 0, .88, .19), cone(.05, .12, 6, PLATE, 0, 1.05, .04),
+      ...[[-.16, .62, .15, .3], [.11, .58, .17, -.2], [.2, .74, .08, .4], [-.08, 1.0, .1, -.6], [-.22, .4, .12, .1]].map(([x, y, z, t]) => box(.035, .3, .025, WEED, x, y, z, 0, t)), ...[0, 1, 2, 3].map((i) => paint(new THREE.TorusGeometry(.04, .013, 4, 6).rotateY(i % 2 * 1.4).translate(-.2 + i * .015, .3 - i * .065, .17), '#3a3f45')), paint(new THREE.BoxGeometry(.44, .6, .03).rotateX(.24).translate(0, .4, -.2), '#25404a')]); },
+    eyes: () => mergeGeometries([box(.05, .032, .02, '#ffffff', -.055, .88, .215), box(.05, .032, .02, '#ffffff', .055, .88, .215)]),
+    shoulders: [[-.29, .66, 0], [.29, .66, 0]], leg: () => leg('#56636b', '#3f4a51'), left: () => arm('#56636b', '#8fae9e', [box(.03, .22, .03, '#3f7a4c', .05, -.2, .04)]),
+    right: () => arm('#56636b', '#8fae9e', [box(.045, .045, 1.15, '#4a3a2f', 0, -.3, .3), box(.035, .24, .2, '#c4ccd6', 0, -.24, .78), paint(new THREE.ConeGeometry(.03, .22, 4).rotateX(Math.PI / 2).translate(0, -.3, .98), '#c4ccd6'), box(.07, .09, .1, '#7d4a33', 0, -.4, .78)]),
   },
 ];
 
@@ -469,3 +470,87 @@ export const larch = () => mergeGeometries([tube(.035, .055, .3, 5, '#6b4a30', 0
 /// The Gate of the Dead: two standing stones and a lintel at the back, so that people can stand under it.
 export const gateStones = () => mergeGeometries([[-.93, .16], [.93, -.14]].flatMap(([x, lean], i) => [paint(jitter(new THREE.BoxGeometry(.4, 1.9, .34, 2, 5, 2), .035).rotateZ(lean * .4).translate(x, .92, -.5), i ? '#6d6a78' : '#757280'), rock(.2, '#5f5c69', x - .26, .07, -.3), rock(.15, '#7b7887', x + .28, .06, -.36)]).concat(paint(jitter(new THREE.BoxGeometry(2.5, .32, .42, 7, 2, 2), .035).rotateZ(-.03).translate(0, 1.98, -.5), '#6a6775')));
 export const gateRunes = () => mergeGeometries([...[-.93, .93].flatMap((x) => [.5, .85, 1.2, 1.5].map((y, i) => box(i % 2 ? .06 : .17, i % 2 ? .17 : .045, .03, '#ffffff', x + (i % 2 ? .04 : 0), y, -.315))), ...[-.7, -.35, 0, .35, .7].map((x, i) => box(i % 2 ? .05 : .15, i % 2 ? .13 : .045, .03, '#ffffff', x, 1.98 - x * .03, -.275))]);
+
+// --- Orléans, 1429 ---
+// The dead English: a red cross on white, soaked by the river.
+const english = (coat, flesh, size = 1, hat = '#6f7a80') => ({
+  ...corpse(coat, flesh, size),
+  body: () => mergeGeometries([paint(new THREE.BoxGeometry(.29 * size, .36, .18 * size).rotateX(.2).translate(0, .47, .02), coat), paint(new THREE.BoxGeometry(.05, .365, .185 * size).rotateX(.2).translate(0, .47, .026), '#a8322f'), paint(new THREE.BoxGeometry(.295 * size, .05, .185 * size).rotateX(.2).translate(0, .52, .03), '#a8322f'), box(.3 * size, .05, .2 * size, '#5b3820', 0, .35, 0), ball(.13, flesh, 0, .75, .1), box(.12, .045, .05, '#2a2226', 0, .67, .19),
+    ...(hat ? [ball(.135, hat, 0, .81, .075), tube(.21, .225, .025, 10, hat, 0, .8, .075)] : [ball(.135, '#5a3a22', 0, .8, .06), box(.2, .16, .06, '#5a3a22', 0, .7, -.02)])]),
+});
+skins[0] = {
+  1: { ...figures[1], body: () => mergeGeometries([box(.31, .33, .21, '#b9c2cf', 0, .48, 0), box(.21, .4, .225, '#2f55a8', 0, .43, 0), ...[[-.05, .55], [.05, .47], [-.05, .37]].map(([x, y]) => box(.035, .045, .015, GOLD, x, y, .118, 0, .785)), box(.33, .055, .23, '#5b3820', 0, .37, 0), ball(.085, '#d7dee8', -.19, .62, 0), ball(.085, '#d7dee8', .19, .62, 0), ball(.12, skin, 0, .77, 0), ball(.14, '#cfd7e2', 0, .81, -.015), tube(.2, .215, .025, 10, '#cfd7e2', 0, .82, -.01), box(.24, .1, .08, '#aeb8c6', 0, .69, -.07)]),
+    left: () => arm('#b9c2cf', '#6b4325', [paint(new THREE.CylinderGeometry(.19, .19, .04, 6).rotateX(Math.PI / 2).rotateY(-.35).translate(-.03, -.2, .1), '#f3eee2'), box(.05, .05, .02, '#2f55a8', -.04, -.2, .13, 0, .785)]) },
+  2: { ...english('#c9cdbf', '#a9d477'), right: () => arm('#8d9488', '#a9d477', [box(.03, .03, .95, '#6b4325', 0, -.3, .2), box(.02, .18, .12, '#a9b0b5', 0, -.26, .64), paint(new THREE.ConeGeometry(.025, .14, 4).rotateX(Math.PI / 2).translate(0, -.3, .74), '#a9b0b5')]) },
+  6: { ...english('#8a6a4c', '#c3d67a', .78, null), size: .9 },
+  7: { ...english('#c9cdbf', '#93b56b', 1.5, null), size: 1.4, body: () => mergeGeometries([english('#c9cdbf', '#93b56b', 1.5, null).body(), ...[-1, 1].map((k) => ball(.12, '#6f7a80', k * .24, .66, .02)), ball(.15, '#6f7a80', 0, .8, .08), box(.22, .05, .05, '#23282c', 0, .8, .21), box(.05, .2, .06, '#7d4a33', 0, .84, .2)]), right: () => arm('#6f7a80', '#93b56b', [box(.045, .045, .8, '#6b4325', 0, -.32, .24), ball(.11, '#8f979c', 0, -.32, .66), ...[0, 1, 2, 3].map((i) => paint(new THREE.ConeGeometry(.03, .1, 4).translate(0, .13, 0).rotateX(i * Math.PI / 2).translate(0, -.32, .66), '#c4ccd6'))]) },
+  8: { ...english('#5f7a55', '#cfe05a', .9, null), arrows: true, left: () => arm('#5f7a55', '#cfe05a', [paint(new THREE.TorusGeometry(.34, .02, 4, 11, Math.PI).rotateY(Math.PI / 2).rotateX(Math.PI / 2).translate(0, -.3, 0), '#a8713c')]) },
+};
+
+// --- Camulodunum, AD 60 or 61 ---
+const WOAD = '#3f6fae', COPPER = '#b4501f', MOSS = '#4f7a4a', OCHRE = '#cf9a3a', WICKER = '#b08a4c';
+const plaid = (w, h, d, a, b, y, z = 0) => [box(w, h, d, a, 0, y, z), ...[-.3, .3].map((k) => box(w * .1, h * 1.01, d * 1.02, b, k * w, y, z)), ...[-.25, .25].map((k) => box(w * 1.02, h * .09, d * 1.03, b, 0, y + k * h, z))];
+const trews = (a, b) => mergeGeometries([box(.11, .24, .12, a, 0, -.12, 0), box(.113, .035, .123, b, 0, -.07, 0), box(.113, .035, .123, b, 0, -.17, 0), box(.115, .1, .17, '#5b3820', 0, -.27, .025)]);
+const torc = (y, z = 0) => paint(new THREE.TorusGeometry(.095, .02, 5, 10, 5.2).rotateZ(-1.03).rotateX(Math.PI / 2 + .25).translate(0, y, z), GOLD);
+/// A light war chariot behind two ponies: open in front, wicker at the sides, no blades on the wheels.
+const essedum = (coat, mane, trim) => [...[-.15, .15].flatMap((x) => [box(.19, .23, .62, coat, x, .45, .42), paint(new THREE.BoxGeometry(.12, .34, .15).rotateX(.5).translate(x, .68, .72), coat), paint(new THREE.BoxGeometry(.11, .13, .27).rotateX(.25).translate(x, .83, .86), coat), paint(new THREE.BoxGeometry(.04, .32, .09).rotateX(.5).translate(x, .75, .64), mane), box(.05, .28, .05, mane, x, .4, .1)]),
+  box(.52, .05, .06, trim, 0, .62, .52), box(.045, .045, .8, '#7a4e2b', 0, .44, .1), box(.56, .05, .46, '#7a4e2b', 0, .36, -.4), ...[-.28, .28].flatMap((x) => [paint(new THREE.CylinderGeometry(.21, .21, .035, 10, 1, false, 0, Math.PI).rotateX(-Math.PI / 2).rotateY(Math.PI / 2).translate(x, .38, -.4), WICKER), ...wheelX(.25, x * 1.28, .27, -.4), ball(.05, GOLD, x * 1.42, .27, -.4)])];
+const CHARIOT = { hips: [[0, .36, .62], [0, .36, .18]], shoulders: [[-.2, 1.0, -.38], [.2, 1.0, -.38]], tall: .4 };
+const ponies = (coat) => mergeGeometries([-.2, -.1, .1, .2].flatMap((x) => [box(.055, .3, .07, coat, x, -.15, 0), box(.06, .07, .08, '#2b211b', x, -.325, .005)]));
+figures.push(
+  { // warrior of the Iceni: bare chest, blue woad, limed hair and a long shield
+    body: () => mergeGeometries([box(.29, .3, .19, skin, 0, .5, 0), box(.05, .26, .2, WOAD, -.07, .52, 0, 0, .3), box(.05, .26, .2, WOAD, .07, .5, 0, 0, .3), box(.31, .07, .21, '#5b3820', 0, .35, 0), torc(.655, .02), ball(.12, skin, 0, .77, 0), box(.24, .03, .02, WOAD, 0, .785, .112), box(.14, .035, .04, '#e9d9a8', 0, .72, .115), ball(.128, '#e9d9a8', 0, .815, -.025), ...[[-.07, .93, .02, .35], [0, .96, .02, 0], [.07, .93, .02, -.35], [-.04, .93, -.08, .2], [.05, .92, -.09, -.2]].map(([x, y, z, t]) => cone(.04, .17, 4, '#f1e4bd', 0, 0, 0).rotateZ(t).translate(x, y, z))]),
+    leg: () => trews(MOSS, OCHRE), left: () => arm(skin, skin, longShield(WOAD)), right: () => arm(skin, skin, [box(.13, .035, .05, OCHRE, 0, -.27, .07), box(.055, .02, .55, '#eef3f8', 0, -.27, .36)]),
+  },
+  { // chariot, with a warrior and javelins
+    ...CHARIOT, frame: [-.4, 0, -.2], body: () => mergeGeometries([...essedum('#9a6a45', '#3a2418', '#a8322f'), ...plaid(.27, .32, .19, MOSS, OCHRE, .82, -.38), torc(.985, -.36), ball(.12, skin, 0, 1.1, -.38), ball(.13, COPPER, 0, 1.14, -.4), box(.15, .035, .04, COPPER, 0, 1.05, -.265), box(.2, .16, .06, COPPER, 0, 1.03, -.48), ...[-.05, 0, .05].map((k) => box(.018, .75, .018, '#d8c49a', .22 + k * .4, .75, -.55 + k, 0, -.1))]),
+    leg: () => ponies('#85593a'), left: () => arm(MOSS, skin), right: () => arm(MOSS, skin, [box(.025, .025, 1.0, '#8a5c33', 0, -.25, .15), paint(new THREE.ConeGeometry(.04, .17, 5).rotateX(Math.PI / 2).translate(0, -.25, .72), '#f3f7fc')]),
+  },
+  { // Boudica, as Dio describes her: tawny hair to the hips, a great golden torc, a tunic of many colours and a thick cloak
+    ...CHARIOT, size: 1.2, tall: .5, frame: [-.95, .02, -.3],
+    body: () => mergeGeometries([...essedum('#ece6d8', '#c9bfa9', GOLD), paint(new THREE.CylinderGeometry(.14, .21, .44, 8).translate(0, .6, -.38), '#7a2f5a'), ...plaid(.28, .3, .19, '#7a2f5a', OCHRE, .84, -.38), box(.3, .05, .21, GOLD, 0, .7, -.38), box(.05, .3, .2, MOSS, 0, .84, -.379), paint(new THREE.TorusGeometry(.1, .026, 5, 11, 5.2).rotateZ(-1.03).rotateX(Math.PI / 2 + .2).translate(0, .985, -.37), GOLD),
+      ball(.12, skin, 0, 1.13, -.37), ball(.142, COPPER, 0, 1.17, -.4), box(.25, .52, .08, COPPER, 0, .96, -.52), box(.045, .36, .1, COPPER, -.145, 1.02, -.4), box(.045, .36, .1, COPPER, .145, 1.02, -.4), box(.2, .04, .05, COPPER, 0, 1.225, -.27), box(.26, .025, .06, GOLD, 0, 1.195, -.29), box(.03, .025, .02, '#2a2f38', -.045, 1.135, -.255), box(.03, .025, .02, '#2a2f38', .045, 1.135, -.255),
+      paint(new THREE.BoxGeometry(.42, .6, .035).rotateX(.22).translate(0, .74, -.6), MOSS), ...[-.12, .12].map((x) => paint(new THREE.BoxGeometry(.03, .605, .04).rotateX(.22).translate(x, .74, -.6), OCHRE)), ball(.045, GOLD, -.12, .98, -.27)]),
+    leg: () => ponies('#d8d0be'), left: () => arm('#7a2f5a', skin, [tube(.055, .055, .04, 8, GOLD, 0, -.2, 0)]),
+    right: () => arm('#7a2f5a', skin, [tube(.055, .055, .04, 8, GOLD, 0, -.2, 0), box(.03, .03, 1.25, '#8a5c33', 0, -.25, .2), paint(new THREE.ConeGeometry(.055, .26, 5).rotateX(Math.PI / 2).translate(0, -.25, .92), '#f3f7fc'), box(.02, .1, .14, COPPER, 0, -.3, .7)]),
+  },
+  { // Favonius Facilis, centurion of the Twentieth, with his own broken tombstone for a shield
+    ...corpse('#6f7681', '#b9c9a0', 1.3), size: 1.8, tall: .3,
+    body: () => { const F = '#b9c9a0'; return mergeGeometries([...scales(.36, .34, .23, '#7d8490', .52, .01), ...[[-.09, .6], [.09, .6], [-.09, .49], [.09, .49], [0, .545]].map(([x, y]) => paint(new THREE.CylinderGeometry(.04, .04, .02, 9).rotateX(Math.PI / 2).translate(x, y, .135), GOLD)), box(.03, .3, .02, '#7a4e2b', -.13, .53, .128), box(.03, .3, .02, '#7a4e2b', .13, .53, .128), box(.38, .06, .25, '#5b3820', 0, .35, 0), ...[-.15, -.075, 0, .075, .15].flatMap((x) => [box(.06, .16, .03, '#a8252b', x, .27, .11), box(.06, .16, .03, '#a8252b', x, .27, -.11)]),
+      ...[-1, 1].map((k) => box(.14, .06, .24, '#7d8490', k * .22, .71, 0, 0, k * -.2)), ball(.13, F, 0, .79, .04), box(.12, .045, .05, '#2a2226', 0, .715, .14), ball(.15, '#8f979c', 0, .84, .015), box(.24, .03, .08, '#c8923e', 0, .86, .13), box(.045, .13, .07, '#8f979c', -.125, .75, .07), box(.045, .13, .07, '#8f979c', .125, .75, .07), tube(.02, .02, .08, 5, '#c8923e', 0, 1.0, .01), ...[-3, -2, -1, 0, 1, 2, 3].map((k) => box(.055, .17 - Math.abs(k) * .012, .06, k % 2 ? '#8f1d22' : '#b3282d', k * .052, 1.1 - Math.abs(k) * .022, .01, 0, k * -.12)),
+      paint(new THREE.BoxGeometry(.46, .64, .03).rotateX(.2).translate(0, .42, -.2), '#5a1418')]); },
+    eyes: () => mergeGeometries([box(.045, .04, .02, '#ffffff', -.05, .805, .165), box(.045, .04, .02, '#ffffff', .05, .805, .165)]),
+    shoulders: [[-.27, .66, 0], [.27, .66, 0]], leg: () => sandal('#8f979c'),
+    left: () => arm('#7d8490', '#b9c9a0', [box(.4, .56, .07, '#c9c1ae', -.04, -.22, .14, 0, .06), box(.3, .3, .02, '#a89f8b', -.03, -.14, .18, 0, .06), ball(.045, '#d8d0bf', -.03, -.06, .19), box(.11, .15, .03, '#d8d0bf', -.03, -.17, .185), ...[-.36, -.41, -.45].map((y) => box(.26, .018, .012, '#8f8676', -.04, y, .178, 0, .06)), box(.03, .4, .03, '#7d7566', .1, -.2, .165, 0, -.5)]),
+    right: () => arm('#7d8490', '#b9c9a0', [box(.15, .045, .06, '#c8923e', 0, -.28, .07), box(.065, .02, .62, '#dfe9ff', 0, -.28, .4)]),
+  },
+);
+// The dead of Rome: rusted plate over a red tunic.
+const roman = (flesh, size = 1, hat = 1) => ({
+  ...corpse('#8f3a2c', flesh, size),
+  body: () => mergeGeometries([paint(new THREE.BoxGeometry(.28 * size, .36, .17 * size).rotateX(.2).translate(0, .46, .02), '#8f3a2c'), ...[0, 1, 2].map((i) => paint(new THREE.BoxGeometry(.3 * size, .075, .195 * size).rotateX(.2).translate(0, .43 + i * .085, .012 + i * .017), i % 2 ? '#7d7f84' : '#8a7568')), box(.3 * size, .05, .2 * size, '#5b3820', 0, .33, 0), ...[-.08, 0, .08].map((x) => box(.045, .13, .02, '#5b3820', x * size, .27, .09 * size)), ball(.13, flesh, 0, .75, .1), box(.12, .04, .05, '#2a2226', 0, .672, .195),
+    ...(hat ? [ball(.142, '#8a8278', 0, .8, .08), box(.2, .025, .06, '#a5783a', 0, .82, .205), box(.2, .03, .08, '#8a8278', 0, .73, -.05), box(.04, .1, .06, '#8a8278', -.12, .73, .12), box(.04, .1, .06, '#8a8278', .12, .73, .12)] : [ball(.133, '#3a2a22', 0, .79, .06)])]),
+  leg: () => mergeGeometries([box(.1, .2, .11, flesh, 0, -.1, 0), box(.11, .08, .16, '#5b3820', 0, -.28, .025)]),
+});
+/// A round house of the Iceni: posts, wattle and deep thatch. `r` is its radius.
+const roundhouse = (r, band) => [tube(r * .86, r * .9, r * .62, 12, '#b79a6c', 0, r * .31, 0), tube(r * .905, r * .905, r * .09, 12, band, 0, r * .42, 0), ...Array.from({ length: 10 }, (_, i) => box(r * .07, r * .64, r * .07, '#6b4325', Math.sin(i * .628 + .314) * r * .9, r * .32, Math.cos(i * .628 + .314) * r * .9)), paint(jitter(new THREE.ConeGeometry(r * 1.3, r * 1.15, 12, 3), r * .04).translate(0, r * 1.15, 0), '#c0984f', (c, y) => c.multiplyScalar(.62 + y * .28 / r)), box(r * .42, r * .6, r * .1, '#3a2418', 0, r * .3, r * .88), box(r * .56, r * .09, r * .16, '#6b4325', 0, r * .63, r * .9)];
+skins[4] = {
+  0: { ...figures[0], body: () => mergeGeometries([...plaid(.29, .32, .19, '#8a7a4c', '#5d6f3f', .48), box(.31, .05, .21, '#5b3820', 0, .37, 0), box(.22, .24, .12, WICKER, 0, .53, -.16), ball(.125, skin, 0, .77, 0), ball(.135, COPPER, 0, .81, -.025), box(.16, .035, .04, COPPER, 0, .72, .115)]), leg: () => trews('#6d5b42', '#8a7a4c'), left: () => arm('#8a7a4c', skin), right: () => arm('#8a7a4c', skin, [box(.035, .035, .56, '#8a5c33', 0, -.27, .14), box(.035, .36, .05, '#c4ccd6', 0, -.27, .4), box(.03, .1, .045, '#eef3f8', 0, -.09, .385)]) },
+  3: { ...figures[3], body: () => mergeGeometries([...plaid(.28, .33, .19, '#6d4a2c', MOSS, .48), box(.3, .05, .21, '#3a2418', 0, .37, 0), ball(.12, skin, 0, .77, 0), ball(.132, '#8a4a22', 0, .81, -.03), box(.22, .22, .06, '#8a4a22', 0, .7, -.09), box(.25, .03, .25, WOAD, 0, .835, 0), box(.32, .12, .23, FUR, 0, .635, -.01), ...quiver(.5)]), leg: () => trews('#6d4a2c', MOSS), left: () => arm('#6d4a2c', skin, [paint(new THREE.TorusGeometry(.27, .018, 4, 10, Math.PI).rotateZ(-Math.PI / 2).rotateY(-Math.PI / 2).translate(0, -.27, .05), '#a8713c'), box(.008, .54, .008, '#f0e6d2', 0, -.27, .05)]), right: () => arm('#6d4a2c', skin) },
+  5: { ...figures[5], body: () => mergeGeometries([paint(new THREE.ConeGeometry(.25, .62, 8).translate(0, .4, 0), '#e9ead9'), box(.25, .2, .18, '#e9ead9', 0, .57, 0), box(.27, .04, .2, GOLD, 0, .47, 0), paint(new THREE.BoxGeometry(.32, .5, .03).rotateX(.18).translate(0, .42, -.16), MOSS), ball(.12, skin, 0, .77, 0), ball(.137, '#5a2f1c', 0, .81, -.03), box(.24, .34, .06, '#5a2f1c', 0, .64, -.1), tube(.137, .137, .035, 9, MOSS, 0, .845, -.01), ...[0, 1, 2, 3, 4].map((i) => box(.04, .05, .02, '#7fae4a', Math.sin(i * .6 - 1.2) * .14, .87, Math.cos(i * .6 - 1.2) * .14, i * .6 - 1.2, .6))]), left: () => arm('#e9ead9', skin, [ball(.07, '#7fae4a', 0, -.3, .06)]) },
+  2: { ...roman('#a9d477'), left: () => arm('#8f3a2c', '#a9d477', scutum(-.02, -.2, .14, .85)), right: () => arm('#8f3a2c', '#a9d477', [box(.05, .02, .42, '#b0b5b8', 0, -.33, .24)]) },
+  6: { ...roman('#c3d67a', .78, 0), size: .9 },
+  7: { ...roman('#93b56b', 1.5), size: 1.4, body: () => mergeGeometries([roman('#93b56b', 1.5).body(), box(.05, .15, .24, '#b3282d', 0, 1.0, .05), ...[[-.1, .6], [.1, .6], [0, .52]].map(([x, y]) => paint(new THREE.CylinderGeometry(.045, .045, .02, 8).rotateX(Math.PI / 2).translate(x, y, .185), GOLD)), box(.44, .1, .2, '#4a3a2a', 0, .68, -.02)]), left: () => arm('#8a7568', '#93b56b', scutum(-.03, -.2, .16, 1.05)), right: () => arm('#8a7568', '#93b56b', [box(.045, .045, .62, '#6b4325', 0, -.32, .18), box(.09, .26, .11, '#8f979c', 0, -.32, .5)]) },
+  8: { ...roman('#cfe05a', .9, 0), arrows: true, left: () => arm('#8f3a2c', '#cfe05a', [paint(new THREE.TorusGeometry(.27, .02, 4, 10, Math.PI).rotateY(Math.PI / 2).rotateX(Math.PI / 2).translate(0, -.3, 0), '#6b4325')]) },
+  9: skins[1][9],
+  10: { tall: .75, body: () => mergeGeometries([...[[-.27, -.27], [.27, -.27], [-.27, .27], [.27, .27]].map(([x, z]) => box(.08, 1.3, .08, '#6b4325', x, .65, z)), ...[.34, .8].map((y) => box(.62, .045, .62, '#7a4e2b', 0, y, 0)), ...[0, 1, 2, 3].flatMap((i) => [paint(new THREE.BoxGeometry(.03, .64, .03).rotateZ(.8).translate(0, .57, .28).rotateY(i * Math.PI / 2), '#8a5c33'), paint(new THREE.BoxGeometry(.68, .2, .035).translate(0, 1.28, .33).rotateY(i * Math.PI / 2), WICKER)]), box(.74, .05, .74, '#8a5c33', 0, 1.16, 0), ...[[-.27, -.27], [.27, -.27], [-.27, .27], [.27, .27]].map(([x, z]) => box(.05, .42, .05, '#6b4325', x, 1.5, z)), paint(jitter(new THREE.ConeGeometry(.6, .5, 10, 2), .02).translate(0, 1.92, 0), '#c0984f', (c, y) => c.multiplyScalar(.35 + y * .34)), ...longShield(WOAD).map((g) => g.scale(.8, .8, .8).translate(0, 1.42, .28))]) },
+  11: { tall: .3, body: () => mergeGeometries([...[[-.48, -.26], [.48, -.26], [-.48, .26], [.48, .26]].map(([x, z]) => box(.06, .44, .06, '#6b4325', x, .22, z)), box(1, .38, .05, WICKER, 0, .2, -.27), roof(1.2, .4, .8, '#c0984f', 0, .44, 0), ...[-.3, .3].flatMap((x) => wheelX(.18, 0, 0, 0).map((g) => g.rotateY(Math.PI / 2).rotateX(-.2).translate(x, .19, .36))), box(.3, .05, .3, '#7a4e2b', 0, .22, .1), box(.04, .04, .5, '#7a4e2b', 0, .2, .3), tube(.015, .015, .8, 4, '#6b4528', .53, .7, .3), box(.2, .16, .015, MOSS, .63, 1.0, .3), ball(.04, GOLD, .53, 1.12, .3)]) },
+  12: { tall: .15, body: () => mergeGeometries(roundhouse(.42, WOAD)) },
+};
+export const greatHouse = () => mergeGeometries([tube(.96, 1.0, .1, 12, '#8f7a50', 0, .07, 0), ...roundhouse(.74, WOAD).map((g) => g.translate(0, .1, 0)), ...[-1, 1].flatMap((k) => [tube(.04, .05, 1.0, 6, '#6b4325', k * .3, .6, .78), ball(.06, GOLD, k * .3, 1.13, .78), ...longShield(k > 0 ? '#a8322f' : WOAD).map((g) => g.translate(k * .52, .55, .55))]), box(.7, .07, .07, '#6b4325', 0, .98, .78), box(.2, .16, .16, '#e4dcc8', 0, 1.1, .8), ...[-1, 1].map((k) => box(.2, .035, .035, '#e4dcc8', k * .16, 1.2, .8, 0, k * .7)), tube(.014, .014, 1.25, 4, '#6b4528', .66, 1.35, -.5), tube(.03, .04, .9, 5, '#8a5c33', .66, .5, -.5)]);
+export const greatLight = () => mergeGeometries([box(.26, .38, .03, '#ffffff', 0, .33, .72), ...[-1.1, 1.1].map((a) => box(.09, .1, .03, '#ffffff', Math.sin(a) * .68, .42, Math.cos(a) * .68, a))]);
+export const smallHut = () => mergeGeometries(roundhouse(.36, MOSS));
+/// A carved post with a horse's head, the beast on Iceni coins.
+export const horsePost = () => mergeGeometries([tube(.2, .24, .08, 8, '#9a8f7e', 0, .04, 0), box(.11, .95, .11, '#6b4325', 0, .52, 0), ...[.35, .6].map((y) => box(.13, .04, .13, WOAD, 0, y, 0)), paint(new THREE.BoxGeometry(.12, .3, .16).rotateX(.35).translate(0, 1.08, .04), '#8a5c33'), paint(new THREE.BoxGeometry(.11, .13, .3).rotateX(.3).translate(0, 1.22, .16), '#8a5c33'), box(.03, .28, .06, GOLD, 0, 1.16, -.07), cone(.025, .09, 4, '#8a5c33', -.035, 1.34, .06), cone(.025, .09, 4, '#8a5c33', .035, 1.34, .06)]);
+/// What was left of the Roman town: a wall with its door burnt out, and a fallen roof.
+export const romanRuin = () => mergeGeometries([box(.5, .36, .08, '#d9c7a4', -.08, .18, 0), box(.16, .24, .09, '#2a211e', -.1, .12, 0), box(.16, .56, .08, '#c9b591', -.32, .28, 0), box(.08, .26, .4, '#cbb791', -.36, .13, .2), box(.1, .1, .09, '#4a3a34', .1, .36, 0), paint(new THREE.BoxGeometry(.4, .03, .3).rotateZ(.35).translate(.12, .12, .26), '#a5533a'), paint(new THREE.BoxGeometry(.03, .5, .03).rotateX(.7).translate(.02, .22, .2), '#3d2f2a')]);

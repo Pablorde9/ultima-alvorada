@@ -64,6 +64,7 @@ footer > * { pointer-events:auto; }
 .order { position:relative; width:40px; height:40px; display:grid; place-items:center; background:linear-gradient(#3b78b5,#234f7e); box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 2px #86b3dc; }
 .order:hover:not(:disabled) { background:linear-gradient(#4c8ccc,#2c6299); }
 .order:disabled { background:#2a3640; color:#7d8b96; box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 2px #45545f; }
+.order.kept { background:linear-gradient(#8a6a24,#5d4514); color:#ffe9a8; box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 2px #e2b23c; }
 .order[aria-pressed=true] { background:linear-gradient(#5a9a48,#33692a); box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 2px #a9d99a; }
 .order em { position:absolute; inset:0; display:grid; place-items:center; font:800 22px Alegreya,sans-serif; color:#fff; background:rgba(10,16,22,.72); }
 
@@ -122,7 +123,7 @@ h1 { font-size:clamp(50px,6.4vw,88px); line-height:.86; text-shadow:0 4px 18px #
 #help b { font-weight:800; }
 #cover article { scrollbar-width:thin; scrollbar-color:#566b7a transparent; }
 #battles, #settings { padding:24px 28px; max-height:calc(100vh - 64px); overflow:auto; }
-#generals { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+#generals { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
 #generals > * { padding:8px 8px 10px; text-align:center; background:#1b2730; box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 2px var(--edge); }
 #generals img { display:block; width:100%; height:84px; object-fit:cover; background:radial-gradient(#5f7888,#233039); } #generals b { display:block; margin-top:7px; font:800 18px/1.05 AlegreyaCaps,sans-serif; } #generals small { display:block; font-size:14px; line-height:1.2; color:var(--dim); }
 #generals button:hover { background:#2b3d4a; } #generals [aria-pressed=true] { background:#33485a; box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 3px #ffd75e; }
@@ -153,8 +154,8 @@ h1 { font-size:clamp(50px,6.4vw,88px); line-height:.86; text-shadow:0 4px 18px #
 #modes { margin-bottom:14px; }
 #teams h3 { margin:9px 0 6px; font:800 20px/1 AlegreyaCaps,sans-serif; } #teams h3[style]::before { content:''; display:inline-block; width:11px; height:11px; margin-right:9px; background:var(--team); }
 #fight { position:sticky; bottom:-24px; margin:14px -28px -24px; padding:12px 28px 16px; background:linear-gradient(rgba(31,42,52,0),#1f2a34 26%); }
-.side { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; } .side button { display:grid; grid-template-columns:40px minmax(0,1fr); align-items:center; gap:7px; padding:4px; text-align:left; background:#1b2730; box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 2px var(--edge); }
-.side img { width:40px; height:46px; object-fit:cover; background:radial-gradient(#5f7888,#233039); } .side b { font:800 15px/1.05 AlegreyaCaps,sans-serif; } .side button:hover { background:#2b3d4a; } .side [aria-pressed=true] { background:#33485a; box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 3px var(--team); }
+.side { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:7px; } .side button { display:grid; grid-template-columns:32px minmax(0,1fr); align-items:center; gap:5px; padding:4px; text-align:left; background:#1b2730; box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 2px var(--edge); }
+.side img { width:32px; height:44px; object-fit:cover; background:radial-gradient(#5f7888,#233039); } .side b { font:800 13px/1.05 AlegreyaCaps,sans-serif; } .side button:hover { background:#2b3d4a; } .side [aria-pressed=true] { background:#33485a; box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 3px var(--team); }
 #who { position:absolute; left:14px; top:64px; padding:5px 13px 6px; font-weight:800; font-size:17px; background:rgba(16,24,31,.88); border-left:5px solid var(--team); }
 #gate { display:block; margin-top:4px; font-style:normal; font-weight:700; font-size:16px; text-align:center; text-shadow:0 1px 4px #000,0 0 2px #000; color:#d9c8ff; } #gate.ours { color:#a9e59c; } #gate.theirs { color:#ffab98; }
 #skip { position:absolute; right:18px; top:70px; padding:9px 18px 10px; font-size:18px; font-weight:800; }

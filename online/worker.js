@@ -16,7 +16,7 @@ export default {
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       if (+request.headers.get('Content-Length') > 1000) return says(413, 'size');
       let b; try { b = await request.json(); } catch { return says(400, 'request'); }
-      if (!b || !(b.mode === 1 || b.mode === 2) || !whole(b.battle, 3) || !whole(b.host, 3) || !whole(b.seed, 2 ** 32 - 1) || !isToken(b.token) || typeof b.rules !== 'string' || b.rules.length > 16) return says(400, 'request');
+      if (!b || !(b.mode === 1 || b.mode === 2) || !whole(b.battle, 4) || !whole(b.host, 4) || !whole(b.seed, 2 ** 32 - 1) || !isToken(b.token) || typeof b.rules !== 'string' || b.rules.length > 16) return says(400, 'request');
       const room = { mode: b.mode, easy: !!b.easy && b.mode === 1, battle: b.battle, seed: b.seed, rules: b.rules, hosts: [b.host, null], tokens: [b.token, null] };
       for (let i = 0; i < 5; i++) {
         const code = [...crypto.getRandomValues(new Uint8Array(6))].map((n) => LETTERS[n % LETTERS.length]).join('');
@@ -91,7 +91,7 @@ export class Room extends DurableObject {
       if (mine < 0 && room.tokens[1]) { no('full'); return; }
       if (mine < 0 && m.t === 'enter') { const { tokens, ...open } = room; socket.send(JSON.stringify({ t: 'invite', room: open })); return; }
       if (mine < 0) {
-        if (!whole(m.host, 3)) { no('request'); return; }
+        if (!whole(m.host, 4)) { no('request'); return; }
         mine = 1; room.tokens[1] = m.token; room.hosts[1] = m.host;
         this.ctx.storage.sql.exec('UPDATE room SET data = ?', JSON.stringify(room));
         this.sit(socket, mine); for (const s of this.seated()) this.welcome(s, this.seatOf(s), 0);

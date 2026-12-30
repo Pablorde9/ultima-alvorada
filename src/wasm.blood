@@ -11,11 +11,12 @@ const UNIT: u64 = 12
 const PAIR: u64 = 3077
 pub const SIZE: u64 = 3103
 
-const KINDS: [alvorada.game.Kind; 29] = [
+const KINDS: [alvorada.game.Kind; 33] = [
     .Miner, .Sword, .Zombie, .Archer, .Knight, .Healer, .Runner, .Brute, .Spitter, .Wall, .Tower, .Barracks, .House, .Torch,
-    .Commander, .King, .Phalanx, .Companion, .Alexander, .Elephant, .Darius,
+    .Joan, .Glasdale, .Phalanx, .Companion, .Alexander, .Elephant, .Darius,
     .Legionary, .Ballista, .Caesar, .Vercingetorix,
     .HorseArcher, .Lancer, .Genghis, .Jiujin,
+    .Warrior, .Chariot, .Boudica, .Facilis,
 ]
 
 priv fn terrain(b: u8) -> alvorada.map.Terrain {
@@ -63,8 +64,8 @@ priv fn kind_code(k: alvorada.game.Kind) -> u64 {
         .Barracks => 11,
         .House => 12,
         .Torch => 13,
-        .Commander => 14,
-        .King => 15,
+        .Joan => 14,
+        .Glasdale => 15,
         .Phalanx => 16,
         .Companion => 17,
         .Alexander => 18,
@@ -78,6 +79,10 @@ priv fn kind_code(k: alvorada.game.Kind) -> u64 {
         .Lancer => 26,
         .Genghis => 27,
         .Jiujin => 28,
+        .Warrior => 29,
+        .Chariot => 30,
+        .Boudica => 31,
+        .Facilis => 32,
     }
 }
 
@@ -86,16 +91,18 @@ priv fn battle(b: u8) -> alvorada.game.Battle {
         1 => .Gaugamela,
         2 => .Alesia,
         3 => .Yehuling,
-        _ => .Village,
+        4 => .Camulodunum,
+        _ => .Orleans,
     }
 }
 
 priv fn battle_code(b: alvorada.game.Battle) -> u8 {
     match b {
-        .Village => 0,
+        .Orleans => 0,
         .Gaugamela => 1,
         .Alesia => 2,
         .Yehuling => 3,
+        .Camulodunum => 4,
     }
 }
 
@@ -176,7 +183,7 @@ priv fn save(g: alvorada.game.Game, mut b: [u8]) {
         b[at + 6] = alvorada.game.full_hp(u).to_u8()
         b[at + 7] = u.carry.to_u8() + 16 * u.owner
         b[at + 8] = (if u.moved { 1u8 } else { 0u8 }) + (if u.acted { 2u8 } else { 0u8 }) + (if u.stunned { 4u8 } else { 0u8 }) + (if u.guarded { 8u8 } else { 0u8 }) + 16 * u.ride + 64 * u.lured
-        b[at + 9] = (if u.wood { 1u8 } else { 0u8 }) + 2 * u.xp.to_u8()
+        b[at + 9] = (if u.wood { 1u8 } else { 0u8 }) + 2 * u.xp.to_u8() + (if u.blessed { 32u8 } else { 0u8 }) + (if u.furious { 64u8 } else { 0u8 })
         put(mut b, at + 10, u.order)
     }
 }
@@ -209,7 +216,9 @@ priv fn load(b: [u8]) -> alvorada.game.Game {
             lured: b[at + 8] / 64
             order: get(b, at + 10)
             wood: b[at + 9] % 2 == 1
-            xp: b[at + 9].to_u64() / 2
+            xp: b[at + 9].to_u64() / 2 % 16
+            blessed: b[at + 9] / 32 % 2 == 1
+            furious: b[at + 9] / 64 % 2 == 1
         })
     }
     alvorada.game.Game {
@@ -485,7 +494,7 @@ test "a match for two survives it too" {
     for i in PAIR..SIZE { assert bytes[i] == again[i] }
 }
 test "kind codes round-trip" {
-    for k in 0..29u64 { assert kind_code(kind(k)) == k }
+    for k in 0..33u64 { assert kind_code(kind(k)) == k }
 }
 
 test "refused actions change nothing" {

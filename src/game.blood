@@ -7,16 +7,17 @@ pub enum Kind {
     Archer, Knight, Healer
     Runner, Brute, Spitter
     Wall, Tower, Barracks, House, Torch
-    Commander, King
+    Joan, Glasdale
     Phalanx, Companion, Alexander
     Elephant, Darius
     Legionary, Ballista, Caesar, Vercingetorix
     HorseArcher, Lancer, Genghis, Jiujin
+    Warrior, Chariot, Boudica, Facilis
 }
 
 /// Where and when the match is fought: it decides the land, the army, the leader and the dead.
 @derive(Copy, Eq, Show)
-pub enum Battle { Village, Gaugamela, Alesia, Yehuling }
+pub enum Battle { Orleans, Gaugamela, Alesia, Yehuling, Camulodunum }
 
 /// Alone against the dead; two leaders at one hall; or one hall each, with the dead between them.
 @derive(Copy, Eq, Show)
@@ -75,6 +76,9 @@ pub struct Unit {
     pub stunned: bool = false
     /// Under raised shields until the dead have acted; see `TESTUDO`.
     pub guarded: bool = false
+    /// Under Joan's banner, or in Boudica's fury, until the dead have acted; see `BANNER` and `FURY`.
+    pub blessed: bool = false
+    pub furious: bool = false
     /// Riding that is left after acting: 0 none, 1 a short way (`DASH`), 2 a full ride on a fresh horse.
     pub ride: u8 = 0
     /// Fooled by the feigned retreat: 2 while about to give chase, 1 while strung out after it.
@@ -88,7 +92,7 @@ pub struct Unit {
 /// What belongs to one player. `Game` holds the one whose turn it is in fields of its own, and the
 /// other in `idle`; see `hand_over`.
 pub struct Camp {
-    pub host: Battle = .Village
+    pub host: Battle = .Orleans
     pub base: u64 = 177
     pub gold: u64 = 0
     pub wood: u64 = 0
@@ -113,11 +117,11 @@ pub struct Game {
     pub wait: Vec<u64>
     pub seed: u64
     pub easy: bool
-    pub battle: Battle = .Village
+    pub battle: Battle = .Orleans
     pub mode: Mode = .Solo
     /// Whose turn it is, and whose army and hall that player has.
     pub now: u8 = 0
-    pub host: Battle = .Village
+    pub host: Battle = .Orleans
     pub base: u64 = 177
     pub idle: Camp = Camp {}
     /// Who won a duel: 0, 1, or 2 for nobody.
@@ -139,11 +143,11 @@ pub const KING_TURN: u64 = 28
 pub const KING_CALLS: u64 = 1
 /// How much larger hordes are for two, in tenths.
 pub const COOP_HORDE: u64 = 13
-/// By power: hit all around, let friends act again, dazzle the dead, the king's blow,
+/// By power: none any more, let friends act again, dazzle the dead, the king's blow,
 /// the Companion charge, hammer and anvil, the testudo, the machines, the reserve,
-/// the feigned retreat, the volley, and the spare horses.
-const POWER_WAIT: [u64; 12] = [2, 6, 5, 0, 5, 4, 3, 4, 8, 6, 4, 4]
-const POWER_REACH: [u64; 12] = [1, 2, 3, 1, 0, 4, 2, 4, 1, 4, 3, 3]
+/// the feigned retreat, the volley, the spare horses, the banner, the miracle, the fury, and the fire.
+const POWER_WAIT: [u64; 16] = [2, 6, 5, 0, 5, 4, 3, 4, 8, 6, 4, 4, 4, 200, 5, 5]
+const POWER_REACH: [u64; 16] = [1, 2, 3, 1, 0, 4, 2, 4, 1, 4, 3, 3, 2, 0, 3, 4]
 pub const CHARGE: u64 = 4
 const HAMMER: u64 = 5
 const TESTUDO: u64 = 6
@@ -152,6 +156,24 @@ const RESERVE: u64 = 8
 const RETREAT: u64 = 9
 const VOLLEY: u64 = 10
 const REMOUNT: u64 = 11
+const BANNER: u64 = 12
+/// Works by itself, once in a match, which is shorter than its wait.
+const MIRACLE: u64 = 13
+const FURY: u64 = 14
+const BURN: u64 = 15
+/// Health Joan gets up with after the blow that should have killed her.
+pub const RISEN: u64 = 8
+/// What those close to Joan mend each turn.
+pub const COMFORT: u64 = 1
+/// Damage dealt, and damage taken, on top of the usual in Boudica's fury.
+pub const RAGE: u64 = 2
+/// Extra damage from the wounded near Boudica, and from a warrior with two or more enemies beside them.
+pub const WRATH: u64 = 1
+pub const DEFIANCE: u64 = 1
+/// Damage from a chariot to those beside its target.
+pub const TRAMPLE: u64 = 2
+/// Damage from burning woods.
+pub const FIRE: u64 = 4
 /// How far a horse archer rides off after shooting, and Genghis after calling the retreat.
 pub const DASH: u64 = 3
 /// Extra damage to whoever is strung out after a chase, and from a lancer to the wounded.
@@ -165,16 +187,17 @@ pub const MEND: u64 = 5
 pub const STAKES: u64 = 2
 /// Damage to each of the dead caught between hammer and anvil.
 pub const CRUSH: u64 = 4
-/// How far the presence of Alexander, Caesar, Vercingetorix, Genghis or Jiujin is felt.
+/// How far the presence of a leader, or of one of the dead ones, is felt.
 pub const LEAD: u64 = 2
 
 /// The three powers of a battle's leader.
 pub fn powers(battle: Battle) -> Vec<u64> {
     match battle {
-        .Village => [0, 1, 2],
+        .Orleans => [BANNER, 1, MIRACLE],
         .Gaugamela => [CHARGE, HAMMER, 1],
         .Alesia => [TESTUDO, MACHINES, RESERVE],
         .Yehuling => [RETREAT, VOLLEY, REMOUNT],
+        .Camulodunum => [FURY, BURN, 2],
     }
 }
 pub const BASE_ARMY: u64 = 12
@@ -204,8 +227,8 @@ pub fn stats(kind: Kind) -> Stats {
         .Barracks => Stats { cost: 20, wood: 20, hp: 15 },
         .House => Stats { wood: 20, hp: 10 },
         .Torch => Stats { wood: 10, hp: 5 },
-        .Commander => Stats { hp: 20, damage: 5, move_points: 5 },
-        .King => Stats { hp: 50, damage: 5, move_points: 4 },
+        .Joan => Stats { hp: 20, damage: 4, move_points: 5 },
+        .Glasdale => Stats { hp: 50, damage: 5, move_points: 4 },
         .Phalanx => Stats { cost: 20, hp: 9, damage: 4, move_points: 3, range: 2 },
         .Companion => Stats { cost: 40, hp: 13, damage: 4, move_points: 7, needs_barracks: true },
         .Alexander => Stats { hp: 20, damage: 4, move_points: 7 },
@@ -219,6 +242,10 @@ pub fn stats(kind: Kind) -> Stats {
         .Lancer => Stats { cost: 40, hp: 14, damage: 5, move_points: 6, needs_barracks: true },
         .Genghis => Stats { hp: 20, damage: 5, move_points: 7 },
         .Jiujin => Stats { hp: 50, damage: 5, move_points: 5 },
+        .Warrior => Stats { cost: 20, hp: 10, damage: 4, move_points: 4 },
+        .Chariot => Stats { cost: 40, hp: 12, damage: 4, move_points: 7, needs_barracks: true },
+        .Boudica => Stats { hp: 20, damage: 5, move_points: 7 },
+        .Facilis => Stats { hp: 50, damage: 5, move_points: 4 },
     }
 }
 
@@ -232,7 +259,7 @@ pub fn full_hp(u: Unit) -> u64 { stats(u.kind).hp + 2 * rank(u) }
 
 pub fn undead(kind: Kind) -> bool {
     match kind {
-        .Zombie | .Runner | .Brute | .Spitter | .King | .Elephant | .Darius | .Vercingetorix | .Jiujin => true,
+        .Zombie | .Runner | .Brute | .Spitter | .Glasdale | .Elephant | .Darius | .Vercingetorix | .Jiujin | .Facilis => true,
         _ => false,
     }
 }
@@ -244,7 +271,7 @@ pub fn building(kind: Kind) -> bool {
     }
 }
 
-pub fn leader(kind: Kind) -> bool { kind == .Commander || kind == .Alexander || kind == .Caesar || kind == .Genghis }
+pub fn leader(kind: Kind) -> bool { kind == .Joan || kind == .Alexander || kind == .Caesar || kind == .Genghis || kind == .Boudica }
 
 /// What a player sees, whoever's turn it is.
 pub fn seen_by(g: Game, player: u8) -> Vec<bool> {
@@ -280,7 +307,7 @@ priv fn hand_over(mut g: Game) {
     g.now = 1 - g.now
 }
 
-pub fn boss(kind: Kind) -> bool { kind == .King || kind == .Darius || kind == .Vercingetorix || kind == .Jiujin }
+pub fn boss(kind: Kind) -> bool { kind == .Glasdale || kind == .Darius || kind == .Vercingetorix || kind == .Jiujin || kind == .Facilis }
 /// Who fights from the saddle under Genghis.
 pub fn rider(kind: Kind) -> bool { kind == .HorseArcher || kind == .Lancer || kind == .Genghis }
 /// Slow giants that make straight for buildings.
@@ -289,10 +316,11 @@ priv fn giant(kind: Kind) -> bool { kind == .Brute || kind == .Elephant }
 /// Whether a kind takes part in a battle on the player's side.
 pub fn fields(battle: Battle, kind: Kind) -> bool {
     match kind {
-        .Sword | .Knight | .Commander => battle == .Village,
+        .Sword | .Knight | .Joan => battle == .Orleans,
         .Phalanx | .Companion | .Alexander => battle == .Gaugamela,
         .Legionary | .Ballista | .Caesar => battle == .Alesia,
         .HorseArcher | .Lancer | .Genghis => battle == .Yehuling,
+        .Warrior | .Chariot | .Boudica => battle == .Camulodunum,
         _ => !undead(kind),
     }
 }
@@ -414,17 +442,18 @@ priv fn add_unit(mut g: Game, kind: Kind, cell: u64) -> u64 {
     id
 }
 
-pub fn start(seed: u64, easy: bool) -> Game { start_at(seed, easy, .Village) }
+pub fn start(seed: u64, easy: bool) -> Game { start_at(seed, easy, .Orleans) }
 
 pub fn start_at(seed: u64, easy: bool, battle: Battle) -> Game { start_match(seed, easy, battle, .Solo, battle, battle) }
 
 /// A match on the land of `battle`, led by the leaders of `first` and, when two play, `second`.
 pub fn start_match(seed: u64, easy: bool, battle: Battle, mode: Mode, first: Battle, second: Battle) -> Game {
     let land = match battle {
-        .Village => alvorada.map.ISLAND,
+        .Orleans => alvorada.map.ISLAND,
         .Gaugamela => alvorada.map.LEVEL,
         .Alesia => alvorada.map.SIEGE,
         .Yehuling => alvorada.map.RIDGE,
+        .Camulodunum => alvorada.map.WILDS,
     }
     let map = if mode == .Duel { alvorada.map.arena(seed, land) } else { alvorada.map.shape(seed, land) }
     let hall = alvorada.map.BASE
@@ -440,11 +469,7 @@ pub fn start_match(seed: u64, easy: bool, battle: Battle, mode: Mode, first: Bat
         if mode == .Duel { spots = [alvorada.map.mirror(hall + 1), alvorada.map.mirror(hall - alvorada.hex.WIDTH), alvorada.map.mirror(hall + 2), alvorada.map.mirror(hall + alvorada.hex.WIDTH)] }
         hand_over(mut g)
         muster(mut g, spots)
-        // The Commander has no gift of his own away from the village's river: he brings one more sword.
-        let extra = hall + 2 + alvorada.hex.WIDTH
-        if second == .Village { let _ = add_unit(mut g, .Sword, if mode == .Duel { alvorada.map.mirror(hall + 2 - alvorada.hex.WIDTH) } else { extra }) }
         hand_over(mut g)
-        if first == .Village { let _ = add_unit(mut g, .Sword, hall + 2 - alvorada.hex.WIDTH) }
     }
     for i in 0..g.units.len() {
         if g.units[i].kind == .Miner { g.units[i].order = nearest_source(g, g.units[i].cell, .Mine) }
@@ -464,27 +489,30 @@ priv fn muster(mut g: Game, spots: Vec<u64>) {
 
 pub fn leader_of(battle: Battle) -> Kind {
     match battle {
-        .Village => .Commander,
+        .Orleans => .Joan,
         .Gaugamela => .Alexander,
         .Alesia => .Caesar,
         .Yehuling => .Genghis,
+        .Camulodunum => .Boudica,
     }
 }
 priv fn boss_of(battle: Battle) -> Kind {
     match battle {
-        .Village => .King,
+        .Orleans => .Glasdale,
         .Gaugamela => .Darius,
         .Alesia => .Vercingetorix,
         .Yehuling => .Jiujin,
+        .Camulodunum => .Facilis,
     }
 }
 /// The plain foot soldier of a battle.
 pub fn soldier_of(battle: Battle) -> Kind {
     match battle {
-        .Village => .Sword,
+        .Orleans => .Sword,
         .Gaugamela => .Phalanx,
         .Alesia => .Legionary,
         .Yehuling => .HorseArcher,
+        .Camulodunum => .Warrior,
     }
 }
 
@@ -526,7 +554,12 @@ priv fn speed(g: Game, u: Unit) -> u64 {
     if rider(u.kind) && u.kind != .Genghis {
         for khan in g.units { if khan.kind == .Genghis && !hostile(g, khan, u) && alvorada.hex.distance(khan.cell, u.cell) <= LEAD { return base + 2 } }
     }
-    if undead(u.kind) && is_night(g.turn) && !lit(g, u.cell) { base + 2 } else { base }
+    // The centurion keeps the dead around him in step.
+    let march: u64 = 0
+    if undead(u.kind) && !boss(u.kind) {
+        for chief in g.units { if chief.kind == .Facilis && alvorada.hex.distance(chief.cell, u.cell) <= LEAD { march = 1 } }
+    }
+    if undead(u.kind) && is_night(g.turn) && !lit(g, u.cell) { base + 2 + march } else { base + march }
 }
 
 /// Where a unit can walk this turn. It passes through friends but cannot stop on them.
@@ -656,6 +689,7 @@ priv fn step_to(mut g: Game, i: u64, dest: u64, walked: Vec<u64>, mut log: Vec<E
 /// Long spears bite two points deeper into giants and the boss, and shields side by side stop one.
 /// Caesar close by, or works beside a legionary, stop one too, and the testudo stops `COVER`.
 /// The dead near Vercingetorix strike one point harder, and those near Jiujin are one point harder to hurt.
+/// The wounded near Boudica strike harder, and so do warriors with enemies on two sides.
 /// Lancers finish off the wounded, and whoever was fooled into a chase is easy prey.
 pub fn damage(g: Game, attacker: Unit, target_cell: u64) -> u64 {
     let hill = if g.map.tiles[attacker.cell] == .Hill { 1u64 } else { 0u64 }
@@ -666,6 +700,14 @@ pub fn damage(g: Game, attacker: Unit, target_cell: u64) -> u64 {
     let shields: u64 = 0
     if !undead(attacker.kind) && !building(attacker.kind) && !leader(attacker.kind) {
         for u in g.units { if u.kind == .Alexander && !hostile(g, u, attacker) && alvorada.hex.distance(u.cell, attacker.cell) <= LEAD { presence = 1 } }
+        if attacker.hp < full_hp(attacker) {
+            for u in g.units { if u.kind == .Boudica && !hostile(g, u, attacker) && alvorada.hex.distance(u.cell, attacker.cell) <= LEAD { presence += WRATH; break } }
+        }
+        if attacker.kind == .Warrior {
+            let around: u64 = 0
+            for u in g.units { if hostile(g, u, attacker) && !building(u.kind) && alvorada.hex.distance(u.cell, attacker.cell) == 1 { around += 1 } }
+            if around >= 2 { presence += DEFIANCE }
+        }
     }
     if index_at(g, target_cell) is .Some(i) {
         let t = g.units[i]
@@ -690,10 +732,14 @@ pub fn damage(g: Game, attacker: Unit, target_cell: u64) -> u64 {
             shields += works + watched
         }
         if t.guarded { shields += COVER }
+        if t.blessed { shields += 1 }
+        if t.furious { spears += RAGE }
     }
     if undead(attacker.kind) && !boss(attacker.kind) {
         for u in g.units { if u.kind == .Vercingetorix && alvorada.hex.distance(u.cell, attacker.cell) <= LEAD { presence = 1 } }
     }
+    if attacker.blessed { presence += 1 }
+    if attacker.furious { presence += RAGE }
     let force = stats(attacker.kind).damage + rank(attacker) + hill + steel + presence + spears
     let guard = cover + shields
     if force > guard { force - guard } else { 1 }
@@ -730,24 +776,33 @@ priv fn strike(mut g: Game, i: u64, target: u64, weight: u64, mut log: Vec<Event
         g.units[target].hp = t.hp - amount
         learn(mut g, u.id, 1, mut log)
     } else {
-        fell(mut g, t, mut log)
-        learn(mut g, u.id, 2, mut log)
+        let points: u64 = if fell(mut g, t, mut log) { 2 } else { 1 }
+        learn(mut g, u.id, points, mut log)
     }
     // The stakes of a palisade at Alesia reach whoever comes close enough to strike it.
     if t.kind == .Wall && host_of(g, t.owner) == .Alesia && alvorada.hex.distance(u.cell, t.cell) == 1 {
         let .Some(k) = index_of(g, u.id) else { return }
         log.push(.Strike { unit: t.id, target: u.id, amount: STAKES })
-        if u.hp > STAKES { g.units[k].hp = u.hp - STAKES } else { fell(mut g, u, mut log) }
+        if u.hp > STAKES { g.units[k].hp = u.hp - STAKES } else { let _ = fell(mut g, u, mut log) }
     }
 }
 
-priv fn fell(mut g: Game, t: Unit, mut log: Vec<Event>) {
+/// Someone's last blow; false when it was not the last after all.
+priv fn fell(mut g: Game, t: Unit, mut log: Vec<Event>) -> bool {
+    if t.kind == .Joan && wait_of(g, t.owner, 2) == 0 {
+        if t.owner == g.now { g.wait[2] = POWER_WAIT[MIRACLE] } else { g.idle.wait[2] = POWER_WAIT[MIRACLE] }
+        for k in 0..g.units.len() { if g.units[k].id == t.id { g.units[k].hp = RISEN } }
+        log.push(.Cast { unit: t.id, power: MIRACLE })
+        return false
+    }
     log.push(.Die { unit: t.id })
     if undead(t.kind) { g.kills += 1 }
     let left: Vec<Unit> = []
     for other in g.units { if other.id != t.id { left.push(other) } }
     g.units = left
+    true
 }
+priv fn wait_of(g: Game, owner: u8, slot: u64) -> u64 { if owner == g.now { g.wait[slot] } else { g.idle.wait[slot] } }
 
 /// Hits every enemy beside the unit.
 priv fn strike_around(mut g: Game, id: u64, mut log: Vec<Event>) {
@@ -864,6 +919,11 @@ priv fn relief_spot(g: Game, me: Unit) -> Option<u64> {
 /// Who falls for the feigned retreat. The dead give chase; a rival's people only lose their order.
 priv fn foolable(g: Game, u: Unit, me: Unit) -> bool { hostile(g, u, me) && !boss(u.kind) && !building(u.kind) }
 
+/// Enemies near Boudica that a fire would catch: whoever stands in the woods, and buildings.
+priv fn tinder(g: Game, me: Unit) -> Vec<u64> {
+    [u.id for u in g.units if hostile(g, u, me) && alvorada.hex.distance(u.cell, me.cell) <= POWER_REACH[BURN] && (building(u.kind) || g.map.tiles[u.cell] == .Forest)]
+}
+
 /// Whether the leader can use a power now, and someone near would feel it. Powers go by their slot.
 pub fn can_cast(g: Game, slot: u64) -> bool {
     if g.status != .Playing || slot > 2 || g.wait[slot] > 0 { return false }
@@ -875,13 +935,15 @@ pub fn can_cast(g: Game, slot: u64) -> bool {
         return false
     }
     if power == HAMMER { return pinned(g, me).len() > 0 }
-    if power == TESTUDO {
+    if power == MIRACLE { return false }
+    if power == BURN { return tinder(g, me).len() > 0 }
+    if power == TESTUDO || power == BANNER || power == FURY {
         let men = false
         let foe = false
         for u in g.units {
             let far = alvorada.hex.distance(u.cell, me.cell)
             if hostile(g, u, me) && far <= 8 { foe = true }
-            if !hostile(g, u, me) && !building(u.kind) && u.id != me.id && far <= POWER_REACH[TESTUDO] { men = true }
+            if !hostile(g, u, me) && !building(u.kind) && u.id != me.id && far <= POWER_REACH[power] && (power == TESTUDO || u.owner == me.owner) { men = true }
         }
         return men && foe
     }
@@ -901,7 +963,7 @@ pub fn can_cast(g: Game, slot: u64) -> bool {
     if power == RESERVE { return army(g) < army_limit(g) && g.units.len() < MAX_UNITS && relief_spot(g, me) is .Some(_) }
     for u in g.units {
         let near = u.id != me.id && alvorada.hex.distance(u.cell, me.cell) <= POWER_REACH[power]
-        let felt = if power == 1 { mine(g, u) && !building(u.kind) && (u.moved || u.acted) } else { hostile(g, u, me) && (power == 0 || !building(u.kind)) }
+        let felt = if power == 1 { mine(g, u) && !building(u.kind) && (u.moved || u.acted) } else { hostile(g, u, me) && !building(u.kind) }
         if near && felt { return true }
     }
     false
@@ -917,9 +979,22 @@ pub fn cast(mut g: Game, slot: u64, mut log: Vec<Event>) -> bool {
     g.units[i].acted = true
     g.wait[slot] = POWER_WAIT[power]
     log.push(.Cast { unit: me.id, power })
-    if power == 0 { strike_around(mut g, me.id, mut log); return true }
     if power == HAMMER {
-        for id in pinned(g, me) { crush(mut g, me.id, id, mut log) }
+        for id in pinned(g, me) { crush(mut g, me.id, id, CRUSH, mut log) }
+        return true
+    }
+    if power == BURN {
+        for id in tinder(g, me) {
+            if index_of(g, id) is .Some(k) {
+                let cell = g.units[k].cell
+                crush(mut g, me.id, id, FIRE, mut log)
+                // Nothing is left to cut where the woods burned.
+                if g.map.tiles[cell] == .Forest {
+                    g.map.tiles[cell] = .Plain
+                    g.map.gold[cell] = 0
+                }
+            }
+        }
         return true
     }
     if power == MACHINES {
@@ -963,6 +1038,10 @@ pub fn cast(mut g: Game, slot: u64, mut log: Vec<Event>) -> bool {
     for k in 0..g.units.len() {
         let u = g.units[k]
         if power == TESTUDO && !hostile(g, u, me) && !building(u.kind) && alvorada.hex.distance(u.cell, me.cell) <= POWER_REACH[power] { g.units[k].guarded = true }
+        if !building(u.kind) && mine(g, u) && alvorada.hex.distance(u.cell, me.cell) <= POWER_REACH[power] {
+            if power == BANNER { g.units[k].blessed = true }
+            if power == FURY { g.units[k].furious = true }
+        }
         if u.id != me.id && alvorada.hex.distance(u.cell, me.cell) <= POWER_REACH[power] {
             if power == 2 && hostile(g, u, me) && !building(u.kind) { g.units[k].stunned = true }
             if power == 1 && mine(g, u) && !building(u.kind) {
@@ -974,17 +1053,13 @@ pub fn cast(mut g: Game, slot: u64, mut log: Vec<Event>) -> bool {
     true
 }
 
-/// A set amount of damage from the men around, credited to the leader who gave the order.
-priv fn crush(mut g: Game, by: u64, id: u64, mut log: Vec<Event>) {
+/// A set amount of damage, credited to whoever caused it.
+priv fn crush(mut g: Game, by: u64, id: u64, amount: u64, mut log: Vec<Event>) {
     let .Some(k) = index_of(g, id) else { return }
-    log.push(.Strike { unit: by, target: id, amount: CRUSH })
-    if g.units[k].hp > CRUSH {
-        g.units[k].hp -= CRUSH
-        learn(mut g, by, 1, mut log)
-        return
-    }
-    fell(mut g, g.units[k], mut log)
-    learn(mut g, by, 2, mut log)
+    log.push(.Strike { unit: by, target: id, amount })
+    let points: u64 = 1
+    if g.units[k].hp > amount { g.units[k].hp -= amount } else if fell(mut g, g.units[k], mut log) { points = 2 }
+    learn(mut g, by, points, mut log)
 }
 
 /// Sends a unit to a cell to do whatever `options` offers there; false when it offers nothing.
@@ -1003,6 +1078,11 @@ pub fn send(mut g: Game, id: u64, cell: u64, mut log: Vec<Event>) -> bool {
         if index_at(g, cell) is .Some(target) { strike(mut g, i, target, momentum(u.kind, ridden), mut log) } else {
             g.units[i].acted = true
             hit_hall(mut g, g.units[i], cell, momentum(u.kind, ridden), mut log)
+        }
+        // A chariot at speed runs over whoever stands beside its target.
+        if u.kind == .Chariot && ridden >= 2 {
+            let struck: Vec<u64> = [t.id for t in g.units if hostile(g, t, u) && !building(t.kind) && alvorada.hex.distance(t.cell, cell) == 1]
+            for t in struck { crush(mut g, id, t, TRAMPLE, mut log) }
         }
         // A shot from the saddle leaves time to get away.
         if u.kind == .HorseArcher { if index_of(g, id) is .Some(k) { g.units[k].ride = 1 } }
@@ -1392,14 +1472,22 @@ priv fn raise_horde(mut g: Game, count: u64, mut log: Vec<Event>) {
     }
 }
 
-/// The King of the Dead rises at dusk on the last day, out in the fog but close.
+/// Glasdale drowned in the Loire, and that is where he comes back from; the others rise from any open ground.
+priv fn may_rise(g: Game, cell: u64) -> bool {
+    if g.map.tiles[cell] != .Plain || index_at(g, cell) is .Some(_) { return false }
+    if g.battle != .Orleans { return true }
+    for dir in 0..6u64 { if alvorada.hex.neighbor(cell, dir) is .Some(n) { if g.map.tiles[n] == .Water { return true } } }
+    false
+}
+
+/// The leader of the dead rises at dusk on the last day, out in the fog but close.
 priv fn raise_king(mut g: Game, mut log: Vec<Event>) {
     let rng = std.rand.seeded(g.seed * 103 + 7)
     let places: Vec<u64> = []
     for far in 9..14u64 {
         if places.len() == 0 {
             for cell in 0..alvorada.hex.COUNT {
-                if alvorada.hex.distance(cell, g.base) == far && g.map.tiles[cell] == .Plain && index_at(g, cell) is .None { places.push(cell) }
+                if alvorada.hex.distance(cell, g.base) == far && may_rise(g, cell) { places.push(cell) }
             }
         }
     }
@@ -1453,9 +1541,21 @@ priv fn recover(mut g: Game) {
     }
 }
 
+/// Close to Joan, the wounded of her side get better.
+priv fn comforted(g: Game, u: Unit) -> bool {
+    for joan in g.units { if joan.kind == .Joan && joan.id != u.id && !hostile(g, joan, u) && alvorada.hex.distance(joan.cell, u.cell) <= LEAD { return true } }
+    false
+}
+
 /// Raised shields hold until their own player's next turn.
 priv fn lower_shields(mut g: Game) {
-    for i in 0..g.units.len() { if mine(g, g.units[i]) { g.units[i].guarded = false } }
+    for i in 0..g.units.len() {
+        if mine(g, g.units[i]) {
+            g.units[i].guarded = false
+            g.units[i].blessed = false
+            g.units[i].furious = false
+        }
+    }
 }
 
 /// The turn goes to the other player.
@@ -1502,8 +1602,9 @@ pub fn end_turn(mut g: Game, mut log: Vec<Event>) -> bool {
             if u.lured > 0 { g.units[i].lured = u.lured - 1 }
         }
         let hurt = full_hp(u) - u.hp
-        if !undead(u.kind) && !building(u.kind) && hurt > 0 && alvorada.hex.distance(u.cell, base_of(g, u.owner)) == 1 {
-            let amount = std.num.min(hurt, HEALING)
+        let home = alvorada.hex.distance(u.cell, base_of(g, u.owner)) == 1
+        if !undead(u.kind) && !building(u.kind) && hurt > 0 && (home || comforted(g, u)) {
+            let amount = std.num.min(hurt, if home { HEALING } else { COMFORT })
             g.units[i].hp = u.hp + amount
             log.push(.Heal { unit: u.id, amount })
         }

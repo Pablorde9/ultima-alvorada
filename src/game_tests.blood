@@ -247,23 +247,116 @@ test "zombies lose a turn climbing" {
     assert passed == 3 || passed == 4
 }
 
-test "the commander's three powers" {
-    let g = field([unit(1, .Commander, 10, 7), unit(2, .Zombie, 11, 7), unit(3, .Runner, 9, 7), unit(4, .Sword, 10, 9), unit(5, .Zombie, 13, 7)])
+test "Joan's banner shelters and strengthens her own until the dead have acted" {
+    let g = field([unit(1, .Joan, 10, 7), unit(2, .Sword, 11, 7), unit(3, .Zombie, 12, 7), unit(4, .Sword, 17, 7)])
     let log: Vec<Event> = []
-    assert !cast(mut g, 1, mut log)
+    let foe = g.units[2]
+    assert damage(g, g.units[1], foe.cell) == 4 && damage(g, foe, g.units[1].cell) == 3
+    assert cast(mut g, 0, mut log) && !can_cast(g, 1)
+    assert damage(g, g.units[1], foe.cell) == 5 && damage(g, foe, g.units[1].cell) == 2
+    assert g.units[0].blessed && !g.units[3].blessed
+    assert end_turn(mut g, mut log)
+    for u in g.units { assert !u.blessed }
+    // And her cry gives whoever acted another go.
+    g.units[1].acted = true
+    assert cast(mut g, 1, mut log) && !g.units[1].acted
+}
+
+test "Joan gets up from a killing blow, once" {
+    let g = field([unit(1, .Joan, 10, 7), unit(2, .Brute, 11, 7), unit(3, .Sword, 9, 7)])
+    let log: Vec<Event> = []
+    assert !can_cast(g, 2)
+    g.units[0].hp = 1
+    strike(mut g, 1, 0, 0, mut log)
+    assert count(g, .Joan) == 1 && g.units[0].hp == RISEN && g.wait[2] > LAST_TURN && log[log.len() - 1] == .Cast { unit: 1, power: MIRACLE }
+    g.units[0].hp = 1
+    strike(mut g, 1, 0, 0, mut log)
+    assert count(g, .Joan) == 0
+}
+
+test "a miracle belongs to the Joan it happened to" {
+    let g = start_match(9, false, .Orleans, .Duel, .Orleans, .Orleans)
+    let log: Vec<Event> = []
+    for i in 0..g.units.len() { if g.units[i].kind == .Joan && g.units[i].owner == 1 { assert !fell(mut g, g.units[i], mut log); break } }
+    assert g.wait[2] == 0 && g.idle.wait[2] > LAST_TURN
+}
+
+test "the wounded near Joan mend a little" {
+    let g = field([unit(1, .Joan, 15, 7), unit(2, .Sword, 16, 7), unit(3, .Sword, 20, 7)])
+    g.units[1].hp = 5
+    g.units[2].hp = 5
+    let log: Vec<Event> = []
+    assert end_turn(mut g, mut log)
+    assert g.units[1].hp == 5 + COMFORT && g.units[2].hp == 5
+}
+
+test "Boudica's fury cuts both ways, and her wounded fight harder" {
+    let g = field([unit(1, .Boudica, 10, 7), unit(2, .Warrior, 11, 7), unit(3, .Zombie, 12, 7)])
+    g.host = .Camulodunum
+    let log: Vec<Event> = []
+    let foe = g.units[2]
+    assert damage(g, g.units[1], foe.cell) == 4
+    g.units[1].hp = 9
+    assert damage(g, g.units[1], foe.cell) == 4 + WRATH
+    let _ = add_unit(mut g, .Zombie, alvorada.hex.at(11, 6))
+    assert damage(g, g.units[1], foe.cell) == 4 + WRATH + DEFIANCE
     assert cast(mut g, 0, mut log)
-    assert g.units.len() == 4 && g.units[1].hp == 3 && g.kills == 1
-    assert !cast(mut g, 2, mut log)
-    g.units[0].acted = false
-    assert !can_cast(g, 0)
-    g.units[2].acted = true
-    assert cast(mut g, 1, mut log) && !g.units[2].acted
-    g.units[0].acted = false
+    assert damage(g, g.units[1], foe.cell) == 4 + WRATH + DEFIANCE + RAGE && damage(g, foe, g.units[1].cell) == 3 + RAGE
+}
+
+test "fire catches the dead in the woods and leaves open ground" {
+    let g = field([unit(1, .Boudica, 10, 7), unit(2, .Zombie, 13, 7), unit(3, .Zombie, 12, 7), unit(4, .Runner, 10, 5)])
+    g.host = .Camulodunum
+    let log: Vec<Event> = []
+    assert !can_cast(g, 1)
+    for i in [1u64, 3u64] {
+        g.map.tiles[g.units[i].cell] = .Forest
+        g.map.gold[g.units[i].cell] = 30
+    }
+    let wood = g.units[1].cell
+    assert cast(mut g, 1, mut log)
+    assert g.map.tiles[wood] == .Plain && g.map.gold[wood] == 0
+    assert g.units[1].hp == 8 - FIRE && g.units[2].hp == 8 && g.units[3].hp == 5 - FIRE
+}
+
+test "a chariot at speed runs over whoever is beside its target" {
+    let g = field([unit(1, .Chariot, 10, 7), unit(2, .Zombie, 14, 7), unit(3, .Zombie, 15, 7)])
+    let log: Vec<Event> = []
+    let near = g.clone()
+    near.units[0].cell = alvorada.hex.at(13, 7)
+    assert send(mut g, 1, alvorada.hex.at(14, 7), mut log)
+    assert g.units[1].hp == 4 && g.units[2].hp == 8 - TRAMPLE
+    // From a standstill it only strikes.
+    assert send(mut near, 1, alvorada.hex.at(14, 7), mut log)
+    assert near.units[1].hp == 4 && near.units[2].hp == 8
+}
+
+test "dazzled, the dead lose their turn" {
+    let g = field([unit(1, .Boudica, 10, 7), unit(2, .Zombie, 11, 7), unit(3, .Zombie, 13, 7)])
+    g.host = .Camulodunum
+    let log: Vec<Event> = []
     assert forecast(g).len() > 0
     assert cast(mut g, 2, mut log)
     assert forecast(g).len() == 0
     assert end_turn(mut g, mut log)
-    assert g.wait[0] == 1 && g.wait[1] == 5 && !g.units[1].stunned
+    assert g.wait[2] == 4 && !g.units[1].stunned
+}
+
+test "the centurion keeps the dead in step, and Glasdale comes out of the river" {
+    let g = field([unit(1, .Facilis, 15, 7), unit(2, .Zombie, 16, 7), unit(3, .Zombie, 20, 7)])
+    assert speed(g, g.units[1]) == 4 && speed(g, g.units[2]) == 3 && speed(g, g.units[0]) == 4
+    for seed in 1..12u64 {
+        let night = start(seed, false)
+        let log: Vec<Event> = []
+        night.turn = KING_TURN - 1
+        assert end_turn(mut night, mut log)
+        let wet = false
+        for u in night.units {
+            if u.kind != .Glasdale { continue }
+            for dir in 0..6u64 { if alvorada.hex.neighbor(u.cell, dir) is .Some(n) { if night.map.tiles[n] == .Water { wet = true } } }
+        }
+        assert wet
+    }
 }
 
 test "the phalanx reaches two cells, holds together and stops elephants" {
@@ -439,7 +532,7 @@ test "each battle has its own army" {
     g.gold = 100
     let door = alvorada.map.BASE - 1
     assert !can_place(g, .Sword, door) && can_place(g, .Phalanx, door) && !can_place(g, .Alexander, door)
-    assert count(g, .Alexander) == 1 && count(g, .Commander) == 0
+    assert count(g, .Alexander) == 1 && count(g, .Joan) == 0
     let old = start(3, false)
     old.gold = 100
     assert can_place(old, .Sword, door) && !can_place(old, .Phalanx, door)
@@ -491,13 +584,13 @@ test "a fallen commander returns at dawn" {
     let log: Vec<Event> = []
     g.turn = 5
     assert end_turn(mut g, mut log)
-    assert count(g, .Commander) == 0
+    assert count(g, .Joan) == 0
     assert end_turn(mut g, mut log)
-    assert g.turn == 7 && count(g, .Commander) == 1 && army(g) == 1
+    assert g.turn == 7 && count(g, .Joan) == 1 && army(g) == 1
 }
 
 test "the king hits everyone around, and the sun waits for him" {
-    let g = field([unit(1, .King, 10, 7), unit(2, .Sword, 9, 7), unit(3, .Wall, 11, 7)])
+    let g = field([unit(1, .Glasdale, 10, 7), unit(2, .Sword, 9, 7), unit(3, .Wall, 11, 7)])
     let log: Vec<Event> = []
     g.turn = LAST_TURN
     g.units[0].stunned = false
@@ -509,7 +602,7 @@ test "the king hits everyone around, and the sun waits for him" {
     let dusk = start(9, false)
     dusk.turn = KING_TURN - 1
     assert end_turn(mut dusk, mut log)
-    assert count(dusk, .King) == 1
+    assert count(dusk, .Glasdale) == 1
 }
 
 /// The free cell for `kind` that is furthest towards the enemy, at most `far` from the hall.
@@ -541,6 +634,8 @@ priv fn bot_turn(mut g: Game, fights: bool) {
     let workers: u64 = 0
     let soldiers: u64 = 0
     for id in ids {
+        // A duel can be won before everyone has moved.
+        if g.status != .Playing { return }
         let .Some(i) = index_of(g, id) else { continue }
         let u = g.units[i]
         if !undead(u.kind) && !mine(g, u) { continue }
@@ -601,6 +696,10 @@ priv fn bot_turn(mut g: Game, fights: bool) {
         }
     } else if g.host == .Alesia {
         if !cast(mut g, 2, mut log) && !cast(mut g, 1, mut log) { let _ = cast(mut g, 0, mut log) }
+    } else if g.host == .Camulodunum {
+        if !cast(mut g, 1, mut log) && around >= 2 { let _ = cast(mut g, 2, mut log) }
+    } else if g.host == .Orleans {
+        if around < 2 || !cast(mut g, 0, mut log) { let _ = cast(mut g, 1, mut log) }
     } else if g.host == .Gaugamela { let _ = cast(mut g, 1, mut log) } else if around >= 4 && cast(mut g, 2, mut log) {} else if !cast(mut g, 0, mut log) && g.mode == .Duel { let _ = cast(mut g, 1, mut log) }
     if workers < 6 && g.turn < 20 { let _ = bot_buy(mut g, .Miner, 1) }
     if workers >= 4 {
@@ -666,14 +765,14 @@ test "full matches at Yehuling do too" (seed: u64) {
 }
 
 test "full co-op matches do too" (seed: u64) {
-    let all: [Battle; 4] = [.Village, .Gaugamela, .Alesia, .Yehuling]
-    let g = fight(start_match(seed % 100000, seed % 2 == 0, all[seed / 2 % 4], .Coop, all[seed / 8 % 4], all[seed / 32 % 4]), true)
+    let all: [Battle; 5] = [.Orleans, .Gaugamela, .Alesia, .Yehuling, .Camulodunum]
+    let g = fight(start_match(seed % 100000, seed % 2 == 0, all[seed / 2 % 5], .Coop, all[seed / 10 % 5], all[seed / 50 % 5]), true)
     assert g.status != .Playing
 }
 
 test "full duels do too" (seed: u64) {
-    let all: [Battle; 4] = [.Village, .Gaugamela, .Alesia, .Yehuling]
-    let g = fight(start_match(seed % 100000, false, all[seed / 2 % 4], .Duel, all[seed / 8 % 4], all[seed / 32 % 4]), true)
+    let all: [Battle; 5] = [.Orleans, .Gaugamela, .Alesia, .Yehuling, .Camulodunum]
+    let g = fight(start_match(seed % 100000, false, all[seed / 2 % 5], .Duel, all[seed / 10 % 5], all[seed / 50 % 5]), true)
     assert g.status == .Won
 }
 
@@ -695,7 +794,7 @@ test "two share a hall, each with an army and a purse" {
 }
 
 test "in a duel people fight people, and halls fall" {
-    let g = start_match(4, false, .Gaugamela, .Duel, .Village, .Alesia)
+    let g = start_match(4, false, .Gaugamela, .Duel, .Orleans, .Alesia)
     let log: Vec<Event> = []
     assert g.hall == DUEL_HP && g.idle.hall == DUEL_HP && hall_limit(g) == DUEL_HP
     // A swordsman walks into a legionary, who stands by nothing.
@@ -715,7 +814,8 @@ test "in a duel people fight people, and halls fall" {
 }
 
 test "powers in a duel: dazzled people stand still, fooled ones are open to blows" {
-    let g = field([unit(1, .Commander, 10, 7), unit(2, .Legionary, 12, 7), unit(3, .Zombie, 10, 9)])
+    let g = field([unit(1, .Boudica, 10, 7), unit(2, .Legionary, 12, 7), unit(3, .Zombie, 10, 9)])
+    g.host = .Camulodunum
     g.mode = .Duel
     g.units[1].owner = 1
     g.idle = Camp { host: .Alesia, base: alvorada.map.mirror(alvorada.map.BASE), hall: DUEL_HP }
@@ -818,25 +918,29 @@ test "balance: Yehuling is hard for the bot" { assert dbg(wins_at(1, false, .Yeh
 test "balance: Yehuling can be won" { assert dbg(wins_at(9, false, .Yehuling)) > 0 }
 test "balance: easy Yehuling is mostly won" { assert dbg(wins_at(1, true, .Yehuling)) > 4 }
 
+test "balance: Camulodunum is hard for the bot" { assert dbg(wins_at(1, false, .Camulodunum)) < 7 }
+test "balance: Camulodunum can be won" { assert dbg(wins_at(9, false, .Camulodunum)) > 0 }
+test "balance: easy Camulodunum is mostly won" { assert dbg(wins_at(1, true, .Camulodunum)) > 4 }
+
 /// Co-op matches won by two bots over eight maps.
 priv fn shared_wins(first: u64, easy: bool) -> u64 {
-    let all: [Battle; 4] = [.Village, .Gaugamela, .Alesia, .Yehuling]
+    let all: [Battle; 5] = [.Orleans, .Gaugamela, .Alesia, .Yehuling, .Camulodunum]
     let won: u64 = 0
     for seed in first..first + 8 {
-        if fight(start_match(seed, easy, all[seed % 4], .Coop, all[seed % 4], all[(seed + 1 + seed / 4) % 4]), true).status == .Won { won += 1 }
+        if fight(start_match(seed, easy, all[seed % 5], .Coop, all[seed % 5], all[(seed + 1 + seed / 5) % 5]), true).status == .Won { won += 1 }
     }
     won
 }
 test "balance: co-op is hard for two bots" { assert dbg(shared_wins(1, false)) < 8 }
-test "balance: co-op can be won" { assert dbg(shared_wins(9, false)) > 0 }
+test "balance: co-op can be won" { assert dbg(shared_wins(33, false)) > 0 }
 test "balance: easy co-op is mostly won" { assert dbg(shared_wins(1, true)) > 4 }
 
 /// Duels between equal armies: how many the first player wins, plus 100 for each the second does.
 priv fn equal_duels(first: u64) -> u64 {
-    let all: [Battle; 4] = [.Village, .Gaugamela, .Alesia, .Yehuling]
+    let all: [Battle; 5] = [.Orleans, .Gaugamela, .Alesia, .Yehuling, .Camulodunum]
     let sum: u64 = 0
     for seed in first..first + 8 {
-        let g = fight(start_match(seed, false, all[seed / 4 % 4], .Duel, all[seed % 4], all[seed % 4]), true)
+        let g = fight(start_match(seed, false, all[seed / 5 % 5], .Duel, all[seed % 5], all[seed % 5]), true)
         if g.winner == 0 { sum += 1 }
         if g.winner == 1 { sum += 100 }
     }

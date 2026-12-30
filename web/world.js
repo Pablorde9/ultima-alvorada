@@ -172,7 +172,7 @@ export function createWorld({ cols, rows, base, count }, canvas) {
   const still = solid(), leafy = solid(.055), grassy = solid(1.1), reedy = solid(.35);
   const glow = (c, i) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, flatShading: true, roughness: .3, metalness: .2 });
   const goldMat = glow('#ffb52e', .55), windowMat = glow('#ffc766', .2);
-  const shapes = { pine: models.pine(), oak: models.oak(), dead: models.deadTree(), tuft: models.tuft(), flower: models.flower(), stone: models.stone(), cypress: models.cypress(), olive: models.olive(), tent: models.persianTent(), hut: models.hut(), burnt: models.burntHut(), boar: models.boar(), autumnOak: models.autumnOak(), larch: models.larch(), ovoo: models.ovoo(), cairn: models.cairn(), bones: models.bones(), jinBanner: models.jinBanner(), wheel: models.brokenWheel(), peak: models.peak(), rock: models.mineRock(), gold: models.crystals(), bridge: models.bridge(), torch: models.torch(), cliff: models.cliff(), reed: models.reed(), lily: models.lily(), bush: models.bush(), mushroom: models.mushroom(), log: models.log(), grave: models.grave(), ruin: models.ruin(), wheat: models.wheat(), fence: models.fence() };
+  const shapes = { pine: models.pine(), oak: models.oak(), dead: models.deadTree(), tuft: models.tuft(), flower: models.flower(), stone: models.stone(), cypress: models.cypress(), olive: models.olive(), tent: models.persianTent(), hut: models.hut(), burnt: models.burntHut(), boar: models.boar(), autumnOak: models.autumnOak(), larch: models.larch(), ovoo: models.ovoo(), cairn: models.cairn(), bones: models.bones(), jinBanner: models.jinBanner(), romanRuin: models.romanRuin(), wheel: models.brokenWheel(), peak: models.peak(), rock: models.mineRock(), gold: models.crystals(), bridge: models.bridge(), torch: models.torch(), cliff: models.cliff(), reed: models.reed(), lily: models.lily(), bush: models.bush(), mushroom: models.mushroom(), log: models.log(), grave: models.grave(), ruin: models.ruin(), wheat: models.wheat(), fence: models.fence() };
   const capShape = new THREE.CylinderGeometry(.94, 1.003, .1, 6), bodyShape = new THREE.CylinderGeometry(1.003, 1.003, 1, 6);
   const plain = () => { const m = new THREE.MeshLambertMaterial({ flatShading: true }); m.onBeforeCompile = foggy; return m; };
   const capMat = plain(), bodyMat = plain();
@@ -184,7 +184,7 @@ export function createWorld({ cols, rows, base, count }, canvas) {
   scene.add(ring);
 
   // The village stands on the same cell in every map; a duel has one more across the field.
-  const halls = [[models.townHall(), models.townWindows()], [models.temple(), models.templeLight()], [models.praetorium(), models.praetoriumLight()], [models.khanTent(), models.khanLight()]];
+  const halls = [[models.townHall(), models.townWindows()], [models.temple(), models.templeLight()], [models.praetorium(), models.praetoriumLight()], [models.khanTent(), models.khanLight()], [models.greatHouse(), models.greatLight()]];
   const flames = [], flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.7, .4) });
   const raise = () => {
   const village = new THREE.Group(), hall = new THREE.Mesh(halls[0][0], still), panes = new THREE.Mesh(halls[0][1], windowMat);
@@ -256,7 +256,7 @@ export function createWorld({ cols, rows, base, count }, canvas) {
   const dummy = new THREE.Object3D(), color = new THREE.Color(), other = new THREE.Color();
 
   let land = LANDS[0], landId = 0, gfx = { shadows: true, details: true, motion: true, weather: true, moments: true, glow: true, smooth: true, limit: false };
-  const TREES = new Set(['pine', 'oak', 'cypress', 'olive', 'autumnOak', 'larch', 'dead']), DECOR = new Set(['tuft', 'flower', 'lily', 'mushroom', 'log', 'reed', 'bush', 'stone', 'wheat', 'fence', 'grave', 'ruin', 'tent', 'wheel', 'hut', 'burnt', 'boar', 'ovoo', 'cairn', 'bones', 'jinBanner']);
+  const TREES = new Set(['pine', 'oak', 'cypress', 'olive', 'autumnOak', 'larch', 'dead']), DECOR = new Set(['tuft', 'flower', 'lily', 'mushroom', 'log', 'reed', 'bush', 'stone', 'wheat', 'fence', 'grave', 'ruin', 'tent', 'wheel', 'hut', 'burnt', 'boar', 'ovoo', 'cairn', 'bones', 'jinBanner', 'romanRuin']);
   /// `sides` tells where each hall stands, whose it is and its colour; `gated` puts the gate in the middle.
   function build(newMap, seed, battle = 0, sides = [{ cell: base, host: battle }], gated = null) {
     land = LANDS[battle]; if (gated) land = { ...land, town: 0 }; landId = battle; seaU.dry.value = land.dry; light();

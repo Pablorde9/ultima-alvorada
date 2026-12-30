@@ -9,7 +9,7 @@ export function createLife(world, base, count) {
   const mesh = (shape, n, mat = world.solid) => { const m = new THREE.InstancedMesh(shape, mat, n); m.count = 0; m.frustumCulled = false; m.receiveShadow = mat === world.solid; group.add(m); return m; };
   const beasts = { goat: mesh(models.goat(), 5), hen: mesh(models.hen(), 5), dog: mesh(models.dog(), 1), folk0: mesh(models.folk[0](), 2), folk1: mesh(models.folk[1](), 2), folk2: mesh(models.folk[2](), 2) };
   const PACE = { goat: .28, hen: .5, dog: 1.1, folk0: .5, folk1: .38, folk2: .55 };
-  const props = Object.fromEntries(['campfire', 'jars', 'rack', 'smallTent', 'statue', 'legionTent', 'eagle', 'smallGer', 'tug'].map((k) => [k, mesh(models[k](), 10)])), flames = mesh(models.campflame(), 4, fire);
+  const props = Object.fromEntries(['campfire', 'jars', 'rack', 'smallTent', 'statue', 'legionTent', 'eagle', 'smallGer', 'tug', 'smallHut', 'horsePost'].map((k) => [k, mesh(models[k](), 10)])), flames = mesh(models.campflame(), 4, fire);
   for (const m of Object.values(props)) m.castShadow = true;
   const tombs = mesh(models.tomb(), 80), lamps = mesh(models.tombLight(), 80, fire); tombs.castShadow = true;
   const flock = mesh(models.bird(), 9, flying);
@@ -47,7 +47,7 @@ export function createLife(world, base, count) {
   function furnish() {
     for (const m of [...Object.values(props), flames]) m.count = 0;
     sources = [V(home.x + (battle ? 0 : .35), home.y + (battle ? 1.45 : 1.7), home.z - .2)];
-    order.slice(0, [0, 6, 11, 16][level]).forEach(([kind, at, turn]) => { put(props[kind], at, turn, kind === 'statue' || kind === 'eagle' || kind === 'tug' ? 1.25 : 1.1); if (kind === 'campfire') { put(flames, at, 0, 1.1); sources.push(at.clone().setY(at.y + .4)); } });
+    order.slice(0, [0, 6, 11, 16][level]).forEach(([kind, at, turn]) => { put(props[kind], at, turn, kind === 'statue' || kind === 'eagle' || kind === 'tug' || kind === 'horsePost' ? 1.25 : 1.1); if (kind === 'campfire') { put(flames, at, 0, 1.1); sources.push(at.clone().setY(at.y + .4)); } });
     for (const m of [...Object.values(props), flames]) m.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < PUFFS; i++) sources[i % sources.length].toArray(from, i * 3);
     smokeShape.attributes.position.needsUpdate = true; world.shadows();
@@ -57,7 +57,7 @@ export function createLife(world, base, count) {
       battle = id; level = 0; danger = false; cheering = 0; spots = survey(tiles, open); let s = seed * 31 + 7; const rnd = () => ((s = (s * 16807 + 11) % 2147483647) / 2147483647);
       // The same places in the same match: first the fires, then more as the hall grows.
       const free = spots.filter((p) => p.away > 1.8 && p.away < 5).sort(() => rnd() - .5), kinds = id ? ['campfire', 'smallTent', 'jars', 'rack', 'smallTent', 'jars', 'smallTent', 'campfire', 'rack', 'smallTent', 'jars', 'statue', 'smallTent', 'campfire', 'rack', 'smallTent'] : ['campfire', 'jars', 'jars', 'rack', 'jars', 'campfire', 'jars', 'rack', 'jars', 'jars', 'campfire', 'jars', 'rack', 'jars', 'jars', 'rack'];
-      const own = [, , { smallTent: 'legionTent', statue: 'eagle' }, { smallTent: 'smallGer', statue: 'tug' }][id]; if (own) kinds.forEach((k, i) => { kinds[i] = own[k] ?? k; });
+      const own = [, , { smallTent: 'legionTent', statue: 'eagle' }, { smallTent: 'smallGer', statue: 'tug' }, { smallTent: 'smallHut', statue: 'horsePost' }][id]; if (own) kinds.forEach((k, i) => { kinds[i] = own[k] ?? k; });
       const used = new Set(); order = kinds.map((k) => { const at = free.pop(); used.add(at); return at && [k, at, k === 'campfire' ? 0 : (rnd() - .5) * 1.2]; }).filter(Boolean);
       const walks = spots.filter((p) => !used.has(p)); spots = walks.length > 4 ? walks : spots; herd = [];
       const door = V(home.x, home.y, home.z + 1.05);
