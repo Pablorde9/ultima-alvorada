@@ -72,6 +72,60 @@ test "miners work by themselves from the first turn" {
     assert hired && g.units[before].order != NONE
 }
 
+test "a worker unloads over the shoulders of a crowd around the hall" {
+    let g = field([unit(1, .Miner, 5, 7)])
+    for dir in 0..6u64 {
+        if alvorada.hex.neighbor(g.base, dir) is .Some(n) { g.units.push(Unit { id: 10 + dir, kind: .Sword, cell: n, hp: 9 }) }
+    }
+    g.units[0].carry = LOAD
+    // Close, but not close enough: only a full ring lets the load go by hand.
+    assert hall_crowded(g)
+    let log: Vec<Event> = []
+    assert send(mut g, 1, g.base, mut log)
+    assert g.gold == LOAD && g.units[0].carry == 0 && alvorada.hex.distance(g.units[0].cell, g.base) == 2
+    // With room beside the hall, that is where it goes.
+    let h = field([unit(1, .Miner, 5, 7)])
+    h.units[0].carry = LOAD
+    assert send(mut h, 1, h.base, mut log)
+    assert h.gold == LOAD && alvorada.hex.distance(h.units[0].cell, h.base) == 1
+}
+
+test "with the gold gone, a worker turns to wood" {
+    let g = field([unit(1, .Miner, 7, 7)])
+    let mine = alvorada.hex.at(8, 7)
+    let trees = alvorada.hex.at(5, 9)
+    g.map.tiles[mine] = .Mine
+    g.map.tiles[trees] = .Forest
+    g.map.gold[trees] = 10
+    g.units[0].order = mine
+    let log: Vec<Event> = []
+    work(mut g, 1, mut log)
+    assert g.units[0].order == trees
+}
+
+test "a worker far from its mine keeps to the road" {
+    // The road bends around, and is still the quicker way.
+    let g = field([unit(1, .Miner, 3, 7)])
+    let mine = alvorada.hex.at(20, 7)
+    g.map.tiles[mine] = .Mine
+    g.map.gold[mine] = 60
+    for col in 6..18u64 { g.map.tiles[alvorada.hex.at(col, 7)] = .Forest }
+    g.wood = 200
+    assert pave(mut g, mine)
+    g.units[0].order = mine
+    let log: Vec<Event> = []
+    let turns: u64 = 0
+    while g.units[0].carry == 0 && turns < 9 {
+        g.units[0].moved = false
+        g.units[0].acted = false
+        work(mut g, 1, mut log)
+        turns += 1
+        assert g.units[0].carry > 0 || g.roads[g.units[0].cell]
+    }
+    // Sixteen cells, eight to a turn.
+    assert turns <= 3
+}
+
 test "a miner keeps the mine it was given until it is sent elsewhere" {
     let g = field([unit(1, .Miner, 3, 7), unit(2, .Sword, 3, 5)])
     let near = alvorada.hex.at(6, 7)

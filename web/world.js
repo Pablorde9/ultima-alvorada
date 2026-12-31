@@ -488,6 +488,8 @@ export function createWorld({ cols, rows, base, count }, canvas) {
   camera.position.copy(from);
   let intro = 1, shake = 0, last = performance.now();
   let goTo = null;
+  // Walking with the arrows: where to, across and into the screen, and the speed reached so far.
+  const stride = { x: 0, y: 0 }, pacing = new THREE.Vector3(), ahead = new THREE.Vector3(), across = new THREE.Vector3();
   const onFrame = [], step = new THREE.Vector3(), jolt = new THREE.Vector3();
   // Big moments: the camera leans in, waits and goes back to where the player had it; time can slow down.
   let film = null, pace = 1, paceFor = 0, onFilm = null;
@@ -529,7 +531,15 @@ export function createWorld({ cols, rows, base, count }, canvas) {
     wetU.on.value = wet; driftU.on.value = blow * (1 + haze * .9); rain.visible = wet > 0; drift.visible = blow > 0; wetU.center.value.copy(controls.target); if (gfx.weather && !gfx.motion) wind.value += dt;
     if (hour !== goal) { hour = goal > hour ? Math.min(goal, hour + dt / 2.5) : Math.max(goal, hour - dt / 2.5); light(); }
     if (goTo) { step.copy(goTo).sub(controls.target).setY(0).multiplyScalar(Math.min(1, dt * 7)); controls.target.add(step); camera.position.add(step); if (step.length() < .002) goTo = null; }
-    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -20, 20); controls.target.z = THREE.MathUtils.clamp(controls.target.z, -10, 11); if (!film) controls.target.y = 0;
+    if (film) pacing.set(0, 0, 0); else if (stride.x || stride.y || pacing.lengthSq() > 1e-4) {
+      // The further away the camera, the longer the steps. It starts and stops softly.
+      camera.getWorldDirection(ahead).setY(0).normalize(); across.set(-ahead.z, 0, ahead.x);
+      step.copy(across).multiplyScalar(stride.x).addScaledVector(ahead, stride.y).normalize().multiplyScalar(3 + camera.position.distanceTo(controls.target) * .33);
+      pacing.lerp(step, 1 - Math.exp(-real * 11)); step.copy(pacing).multiplyScalar(real); controls.target.add(step); camera.position.add(step); wake();
+    }
+    // At the edge of the map the camera stops together with what it looks at, instead of tilting.
+    step.copy(controls.target); controls.target.x = THREE.MathUtils.clamp(controls.target.x, -20, 20); controls.target.z = THREE.MathUtils.clamp(controls.target.z, -10, 11);
+    if (!film) { controls.target.y = 0; camera.position.x += controls.target.x - step.x; camera.position.z += controls.target.z - step.z; }
     controls.update();
     const w = time.value, p = villages[0].cloth.geometry.attributes.position;
     for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(w * 5 - p.getX(i) * 11) * .16 * p.getX(i));
@@ -565,6 +575,8 @@ export function createWorld({ cols, rows, base, count }, canvas) {
     /// The fog lifts from this cell outwards.
     set home(cell) { heart = cell; }, get dark() { return skyU.night.value; }, onFrame, solid: still,
     setHour(h, now) { goal = h; if (now) { hour = h; light(); } },
+    /// Walks over the map until told (0, 0): `x` to the right, `y` away from the viewer.
+    walk(x, y) { if (x || y) stop(); stride.x = x; stride.y = y; wake(); },
     focus(i) { if (film) return; intro = 1; goTo = place(i); },
     /// Leans in on a cell for a moment; false when the player turned that off. `onFilm` hears it start and end.
     film: shootFilm, set onFilm(f) { onFilm = f; }, cut: stop, get filming() { return !!film && !film.over; },

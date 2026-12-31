@@ -105,6 +105,31 @@ pub fn way_to(tiles: Vec<Terrain>, goal: u64, extra: Vec<u64>) -> Vec<u64> {
     spread(tiles, goal, FAR - 1, extra, .Back)
 }
 
+/// The same for someone who can use roads: steps count double, and along a road half, with no climbing.
+pub fn way_by_road(tiles: Vec<Terrain>, goal: u64, extra: Vec<u64>, roads: Vec<bool>) -> Vec<u64> {
+    let best = Vec.filled<u64>(alvorada.hex.COUNT, FAR)
+    best[goal] = 0
+    let queue: Vec<u64> = [goal]
+    let i = 0
+    while i < queue.len() {
+        let cell = queue[i]
+        i += 1
+        for dir in 0..6u64 {
+            if alvorada.hex.neighbor(cell, dir) is .Some(n) {
+                if cost(tiles[n]) is .Some(_) {
+                    let step = if roads[cell] && roads[n] { 1u64 } else if climbs(tiles, n, cell) { 2 * CLIMB } else { 2 * (cost(tiles[cell]) ?? 1) }
+                    let total = best[cell] + step + 2 * extra[n]
+                    if total < FAR && total < best[n] {
+                        best[n] = total
+                        queue.push(n)
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
 priv fn spread(tiles: Vec<Terrain>, from: u64, budget: u64, extra: Vec<u64>, way: Way) -> Vec<u64> {
     let best = Vec.filled<u64>(alvorada.hex.COUNT, FAR)
     best[from] = 0

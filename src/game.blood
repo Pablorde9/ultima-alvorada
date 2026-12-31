@@ -161,7 +161,7 @@ pub const DAY_TURNS: u64 = 4
 pub const KING_TURN: u64 = 28
 pub const KING_CALLS: u64 = 1
 /// How much larger hordes are for two, in tenths.
-pub const COOP_HORDE: u64 = 13
+pub const COOP_HORDE: u64 = 14
 /// Two armies of the dead at Alesia, the town's and the one outside: a larger horde, in tenths too.
 pub const SIEGE_HORDE: u64 = 12
 /// By power: none any more, let friends act again, dazzle the dead, the king's blow,
@@ -377,7 +377,7 @@ pub fn horde(turn: u64, easy: bool) -> u64 {
         0 => if easy { 3 } else { 4 },
         1 => if easy { 4 } else { 6 },
         2 => if easy { 6 } else { 11 },
-        3 => if easy { 8 } else { 17 },
+        3 => if easy { 8 } else { 18 },
         _ => if easy { 6 } else { 9 },
     }
 }
@@ -921,6 +921,31 @@ priv fn beside(g: Game, walked: Vec<u64>, u: Unit, target: u64, armed: bool) -> 
     best
 }
 
+/// Whether nobody else fits beside the hall.
+priv fn hall_crowded(g: Game) -> bool {
+    for dir in 0..6u64 {
+        if alvorada.hex.neighbor(g.base, dir) is .Some(n) {
+            if alvorada.map.cost(g.map.tiles[n]) is .Some(_) && index_at(g, n) is .None { return false }
+        }
+    }
+    true
+}
+
+/// Where a worker unloads: beside the hall or, when that is full, one cell further, passing the load along.
+priv fn unloading(g: Game, walked: Vec<u64>, u: Unit) -> Option<u64> {
+    if beside(g, walked, u, g.base, false) is .Some(at) { return .Some(at) }
+    if !hall_crowded(g) { return .None }
+    let best: Option<u64> = .None
+    let least = alvorada.map.FAR
+    for n in 0..alvorada.hex.COUNT {
+        if walked[n] < least && alvorada.hex.distance(n, g.base) == 2 && can_stop(g, walked, u, n) {
+            least = walked[n]
+            best = .Some(n)
+        }
+    }
+    best
+}
+
 pub struct Options {
     pub choice: Vec<Choice>
     /// Where the unit stops to do it.
@@ -944,7 +969,7 @@ pub fn options(g: Game, u: Unit) -> Options {
             let work = source && g.map.gold[cell] > 0 && u.carry == 0
             let home = cell == g.base && u.carry > 0
             if work || home {
-                if beside(g, walked, u, cell, false) is .Some(at) {
+                if (if home { unloading(g, walked, u) } else { beside(g, walked, u, cell, false) }) is .Some(at) {
                     choice[cell] = if work { .Mine } else { .Deliver }
                     stand[cell] = at
                 }
@@ -976,7 +1001,7 @@ pub fn options(g: Game, u: Unit) -> Options {
     Options { choice, stand, walked }
 }
 
-/// Walks a unit to `dest`, logging each cell, and unloads when it ends beside the hall.
+/// Walks a unit to `dest`, logging each cell, and unloads when it ends beside the hall, or near a crowded one.
 priv fn step_to(mut g: Game, i: u64, dest: u64, walked: Vec<u64>, mut log: Vec<Event>) {
     let u = g.units[i]
     if dest != u.cell {
@@ -1003,7 +1028,8 @@ priv fn step_to(mut g: Game, i: u64, dest: u64, walked: Vec<u64>, mut log: Vec<E
         u.moved = true
         u.ride = 0
     }
-    if u.carry > 0 && alvorada.hex.distance(u.cell, g.base) == 1 {
+    let away = alvorada.hex.distance(u.cell, g.base)
+    if u.carry > 0 && (away == 1 || away == 2 && hall_crowded(g)) {
         if u.wood { g.wood += u.carry } else { g.gold += u.carry }
         log.push(.Deliver { unit: u.id, amount: u.carry, wood: u.wood })
         u.carry = 0
@@ -1569,7 +1595,7 @@ priv fn advance(mut g: Game, i: u64, goal: u64, mut log: Vec<Event>) {
     let u = g.units[i]
     let walked = walk(g, u)
     // Enemies in the way count as slow ground, so a blocked road is still a road.
-    let toll = alvorada.map.way_to(g.map.tiles, goal, foes(g, u, 6))
+    let toll = if !undead(u.kind) && any_road(g) { alvorada.map.way_by_road(g.map.tiles, goal, foes(g, u, 6), g.roads) } else { alvorada.map.way_to(g.map.tiles, goal, foes(g, u, 6)) }
     let dest = u.cell
     for cell in 0..alvorada.hex.COUNT {
         if toll[cell] < toll[dest] && can_stop(g, walked, u, cell) { dest = cell }
@@ -1585,6 +1611,8 @@ priv fn work(mut g: Game, id: u64, mut log: Vec<Event>) {
         // An empty mine is still a mine; a felled forest is not, which tells them apart.
         let source: alvorada.map.Terrain = if g.map.tiles[u.order] == .Mine { .Mine } else { .Forest }
         g.units[i].order = nearest_source(g, u.cell, source)
+        // With none of it left, there is still the other to bring.
+        if g.units[i].order == NONE { g.units[i].order = nearest_source(g, u.cell, if source == .Mine { .Forest } else { .Mine }) }
         if g.units[i].order == NONE { return }
     }
     let goal = if u.carry > 0 { g.base } else { g.units[i].order }

@@ -20,7 +20,7 @@ const $ = (id) => document.getElementById(id);
 const SAVE = 'ultima-alvorada-3';
 const KEYS = '1234567890';
 const PHASES = ['Manhã', 'Meio-dia', 'Tarde', 'Entardecer', 'Noite', 'Madrugada'];
-const PHASE_ICONS = ['sunrise', 'sun', 'sunlow', 'sunset', 'moon', 'late'], RANKS = ['', 'veterano', 'de elite'], TAUGHT = 'ultima-alvorada-tutorial';
+const GUIDED = 'ultima-alvorada-guia', PHASE_ICONS = ['sunrise', 'sun', 'sunlow', 'sunset', 'moon', 'late'], RANKS = ['', 'veterano', 'de elite'], TAUGHT = 'ultima-alvorada-tutorial';
 const HOURS = [0, 0, .1, .4, 1, 1];
 const SHOUTS = { [MODE.COOP]: ['Ajuda aqui!', 'Boa!', 'Vou atacar!', 'Cuidado!', 'Me espera!', 'Obrigado!'], [MODE.DUEL]: ['Boa!', 'Belo golpe!', 'Vem me pegar!', 'O Portal é meu!', 'Isso não vale!', 'Boa partida!'] };
 const TILE = [null, ['Campo', 'Custo de movimento 1'], ['Floresta', 'Custo de movimento 2. Quem está aqui sofre 1 a menos de dano.'], ['Terra alta', 'Subir gasta o turno inteiro e exige começar ao lado. Daqui se causa 1 a mais de dano e se enxerga mais longe.'],
@@ -29,7 +29,8 @@ const PAINT = { [CHOICE.MOVE]: '#2f8fff', [CHOICE.ATTACK]: '#ff2a12', [CHOICE.MI
 const STORY = 'As grandes batalhas da história, na noite em que os mortos se levantaram. Resista por 5 dias e 5 noites.';
 // Picture, heading and text of each help entry; a picture is [table, index] in the portraits.
 const HELP = (info) => [
-  [['units', KIND.WORKER], 'Trabalhadores', 'Colhem sozinhos. Clique em um e depois em uma mina ou floresta para escolher onde ele trabalha.'],
+  [['tiles', T.BASE], 'O mapa', 'Ande com as setas do teclado ou arraste com o mouse. A roda aproxima, e o botão direito gira. Tab passa para o próximo que pode agir.'],
+  [['units', KIND.WORKER], 'Trabalhadores', 'Colhem sozinhos. Clique em um e depois em uma mina ou floresta para escolher onde ele trabalha. Quando o ouro acaba, eles vão buscar madeira.'],
   [['tiles', T.MINE], 'Estradas', 'As minas perto da sede acabam cedo, e as distantes têm mais ouro. Uma estrada leva até elas na metade do tempo, e uma torre ao lado protege quem passa.'],
   [['units', info.people[1]], 'Combate', 'Não há sorte. As setas vermelhas mostram quem será atacado, e com quanto dano, se você encerrar o turno agora.'],
   [['tiles', T.HILL], 'Terra alta', 'Subir gasta o turno inteiro, para você e para eles. De cima se causa mais dano e se enxerga mais longe.'],
@@ -212,7 +213,7 @@ async function start() {
     $('day').textContent = `Dia ${Math.floor((game.turn - 1) / 6) + 1}/5 ${PHASES[p]}`;
     $('track').innerHTML = PHASE_ICONS.map((name, i) => `<svg class="${i > 3 ? 'dark ' : ''}${i === p ? 'now' : i < p ? 'past' : ''}"><use href="#i-${name}"/></svg>`).join('');
     const king = game.units.find((u) => isBoss(u.kind)), kingIn = duel ? 0 : game.kingTurn - game.turn;
-    const size = (t) => { const n = rules.horde(t, game.easy), all = battle === 2 && !duel ? Math.floor(n * 12 / 10) : n; return duel ? 2 * n : game.mode === MODE.COOP ? Math.floor(all * 13 / 10) : all; }; let next = game.turn + 1; while (next <= 30 && !rules.horde(next, game.easy)) next++;
+    const size = (t) => { const n = rules.horde(t, game.easy), all = battle === 2 && !duel ? Math.floor(n * 12 / 10) : n; return duel ? 2 * n : game.mode === MODE.COOP ? Math.floor(all * 14 / 10) : all; }; let next = game.turn + 1; while (next <= 30 && !rules.horde(next, game.easy)) next++;
     $('next').textContent = king ? info.bossWaits : next > 30 && kingIn > 0 ? `${info.bossIn} ${kingIn} ${kingIn === 1 ? 'turno' : 'turnos'}` : next <= 30 ? `${size(next)} mortos em ${next - game.turn} ${next - game.turn === 1 ? 'turno' : 'turnos'}` : `Amanhece em ${31 - game.turn} ${game.turn === 30 ? 'turno' : 'turnos'}`;
     $('boss').hidden = !king && !duel; $('gate').hidden = !duel;
     if (duel) {
@@ -571,12 +572,18 @@ async function start() {
 
   // --- Tutorial ---
   const lesson = createLesson({
-    box: $('lesson'), beacon: (i) => { hud.sign = i >= 0 ? world.place(i).clone() : null; }, sound: (name) => hear(name),
-    see: () => ({ game, selected, hiring, options, spots, busy, base: rules.base, shown, sideOf: side,
+    box: $('lesson'), beacon: (i) => { hud.stamp++; hud.sign = i >= 0 ? world.place(i).clone() : null; }, sound: (name) => hear(name),
+    see: () => ({ game, selected, hiring, options, spots, busy, paving, base: rules.base, shown, sideOf: side,
       /// The cell that passes `fits` and is closest to `from` on the map, or -1.
       near(fits, from) { const a = world.place(from).clone(); let best = -1, least = 1e9; for (let i = 0; i < rules.count; i++) { if (!fits(i)) continue; const d = world.place(i).distanceTo(a); if (d < least) { least = d; best = i; } } return best; } }),
-    onEnd() { try { localStorage.setItem(TAUGHT, '1'); } catch { /* it will just be offered again */ } paint(); },
+    onEnd(parts) { try { if (parts) localStorage.setItem(GUIDED, JSON.stringify([...new Set([...guided(), ...parts])])); else localStorage.setItem(TAUGHT, '1'); } catch { /* it will just be offered again */ } paint(); },
   });
+  const guided = () => { try { return JSON.parse(localStorage.getItem(GUIDED)) ?? []; } catch { return []; } };
+  /// The first match of each kind opens with a few words on what can be done, without stopping anyone from playing.
+  function welcome() {
+    const seen = guided(), parts = [!taught() && 'basics', game.mode === MODE.COOP && 'coop', game.mode === MODE.DUEL && 'duel'].filter((p) => p && !seen.includes(p));
+    if (parts.length && game.status === 'playing' && game.turn < 7) lesson.tour(parts);
+  }
   const taught = () => { try { return !!localStorage.getItem(TAUGHT); } catch { return true; } };
 
   // --- Screens ---
@@ -610,6 +617,7 @@ async function start() {
     hangUp(); lesson.stop(); if (mode) rules.startPair(seed(), easy && mode === MODE.COOP, picked, mode, team[0], team[1]); else rules.start(seed(), easy, picked);
     open(true, true); begin();
     if (mode === MODE.DUEL) { look(0); banner(`Vez do ${playerName(0)}\nDerrube a base do outro. O Portal, no meio, manda nos mortos`, 5); } else if (mode) banner(`Vez do ${playerName(0)}\nA mesma base, dois exércitos`, 4); else banner(info.opening, picked ? 4 : 2);
+    welcome();
   }
   function finish() {
     if (net) book.drop(net.code);
@@ -719,6 +727,12 @@ async function start() {
   $('menu').onclick = () => { if (!busy) cover('Última Alvorada', STORY); };
   $('normal').onclick = () => fresh(false); $('easy').onclick = () => fresh(true);
   $('resume').onclick = () => { try { hangUp(); lesson.stop(); rules.restore(saved()); open(false); if (game.mode === MODE.DUEL) { $('cover').hidden = true; handOver(game.now); } else begin(); } catch (e) { localStorage.removeItem(SAVE); fail(e); } };
+  // The arrows walk over the map for as long as they are held.
+  const WALK = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }, held = new Set();
+  const walkOn = () => { let x = 0, y = 0; for (const k of held) { x += WALK[k][0]; y += WALK[k][1]; } world.walk(x, y); };
+  addEventListener('keydown', (e) => { if (!WALK[e.key] || $('game').hidden || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return; e.preventDefault(); if (!e.repeat) { held.add(e.key); walkOn(); } });
+  addEventListener('keyup', (e) => { if (held.delete(e.key)) walkOn(); });
+  addEventListener('blur', () => { held.clear(); walkOn(); });
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key.toLowerCase() === 'm') { mute(); return; }
@@ -849,7 +863,7 @@ async function start() {
     const isNew = !link.log.length; open(isNew, isNew); $('shouts').replaceChildren(...SHOUTS[game.mode].map((line, i) => { const b = document.createElement('button'); b.textContent = line; b.onclick = () => { b.blur(); shout(i); }; return b; })); $('shouts').hidden = true; $('wire').hidden = false;
     begin(); look(viewer); if (game.status !== 'playing') { finish(); return; }
     if (net.applied === link.log.length) banner(`${game.now === viewer ? 'Sua vez' : `Vez do ${game.mode === MODE.DUEL ? 'rival' : 'aliado'}`}\n${isNew ? (game.mode === MODE.DUEL ? 'Derrube a base do outro. O Portal, no meio, manda nos mortos' : 'A mesma base, dois exércitos') : ''}`, isNew ? 5 : 2);
-    arrived();
+    welcome(); arrived();
   }
   /// The turn may have come while this page was hidden: the tab's title says so.
   function arrived() {

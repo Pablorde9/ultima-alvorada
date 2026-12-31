@@ -157,29 +157,33 @@ export const MOODS = {
   },
 };
 
+/// How far ahead sounds are set. A sound set too late begins in the middle of its rise, which is heard as a pop.
+const SOON = .04;
 const BUSES = ['music', 'effects', 'voices', 'ambience'];
 export function createSound() {
   const KEEP = 'ultima-alvorada-som', mix = { music: .6, effects: .8, voices: .8, ambience: .6, muted: false };
   try { const kept = JSON.parse(localStorage.getItem(KEEP)); for (const k in mix) if (typeof kept?.[k] === typeof mix[k]) mix[k] = kept[k]; } catch { /* the usual volumes will do */ }
-  let ctx = null, bus = null, kits = null, mood = null, wantedMood = 'day', bars = 0, next = 0, dark = 0, winds = null, shower = null, raining = false, nextBird = 0;
+  let ctx = null, bus = null, sends = null, kits = null, mood = null, wantedMood = 'day', bars = 0, next = 0, dark = 0, winds = null, shower = null, raining = false, nextBird = 0;
   const last = new Map(), played = {}; let talk = null, talkEnd = 0;
 
   function apply() {
     if (!ctx) return;
     // Squared, so the middle of a slider sounds like the middle.
-    for (const k of BUSES) bus[k].gain.setTargetAtTime(mix[k] ** 2, ctx.currentTime, .05);
+    for (const k of BUSES) for (const b of [bus, sends]) b[k].gain.setTargetAtTime(mix[k] ** 2, ctx.currentTime, .05);
     bus.all.gain.setTargetAtTime(mix.muted ? 0 : .9, ctx.currentTime, .03);
   }
   /// Browsers only allow sound after a click or a key, so everything is built then.
   function wake() {
     if (ctx) { if (ctx.state === 'suspended' && !document.hidden) ctx.resume(); return; }
     const Context = window.AudioContext ?? window.webkitAudioContext; if (!Context) return;
-    ctx = new Context();
+    // A longer buffer than usual: a busy computer then has time to fill it, and nothing here needs a quick answer.
+    ctx = new Context({ latencyHint: .1 });
     const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -14; limit.ratio.value = 6; limit.attack.value = .004; limit.release.value = .2; limit.connect(ctx.destination);
     const gain = (to) => { const g = ctx.createGain(); g.connect(to); return g; };
     const all = gain(limit); all.gain.value = 0; bus = { all, music: gain(all), effects: gain(all), voices: gain(all), ambience: gain(all) };
-    const hall = echo(ctx); kits = {};
-    for (const k of BUSES) { const room = ctx.createConvolver(); room.buffer = hall; room.connect(bus[k]); kits[k] = createKit(ctx, bus[k], room); }
+    // One echo for everything, as it is the most work of all; each part sends to it at its own volume.
+    const hall = ctx.createConvolver(); hall.buffer = echo(ctx); hall.connect(all); kits = {}; sends = {};
+    for (const k of BUSES) { sends[k] = gain(hall); kits[k] = createKit(ctx, bus[k], sends[k]); }
     winds = [[320, .5, .16], [900, .7, .05]].map(([f, q, g]) => {
       const s = ctx.createBufferSource(), b = ctx.createBuffer(1, ctx.sampleRate * 5, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const w = ctx.createBiquadFilter(), v = gain(bus.ambience), l = ctx.createOscillator(), m = ctx.createGain(); w.type = 'bandpass'; w.frequency.value = f; w.Q.value = q; v.gain.value = g; l.frequency.value = .07 + g / 3; m.gain.value = g * .5;
@@ -196,7 +200,7 @@ export function createSound() {
     const now = ctx.currentTime;
     if (mood !== wantedMood) { mood = wantedMood; bars = 0; next = Math.max(next, now + .1); }
     if (next < now) next = now + .1;
-    if (mood && next < now + .5) next += MOODS[mood](kits.music, next, bars++);
+    if (mood && next < now + 1) next += MOODS[mood](kits.music, next, bars++);
     if (nextBird < now && raining && !dark) nextBird = now + 3; else if (nextBird < now) { nextBird = now + life(kits.ambience, now + .05, dark); }
   }
   addEventListener('visibilitychange', () => { if (ctx) { if (document.hidden) ctx.suspend(); else ctx.resume(); } });
@@ -208,9 +212,9 @@ export function createSound() {
     play(name, pan = 0, more = {}) {
       played[name] = (played[name] ?? 0) + 1;
       if (ctx?.state !== 'running' || mix.muted) return;
-      const now = ctx.currentTime, key = name + (more.gait ?? '');
+      const now = ctx.currentTime + SOON, key = name + (more.gait ?? '');
       if (now - (last.get(key) ?? -1) < (more.gait ? .09 : .045)) return;
-      last.set(key, now); EFFECTS[name](kits.effects, now + .005, { vol: LEVEL[name] ?? 1, pan: Math.max(-.8, Math.min(.8, pan)), v: .92 + Math.random() * .16, ...more });
+      last.set(key, now); EFFECTS[name](kits.effects, now, { vol: LEVEL[name] ?? 1, pan: Math.max(-.8, Math.min(.8, pan)), v: .92 + Math.random() * .16, ...more });
     },
     /// Someone says a line. `main` lines cut off whoever is talking; the others wait their turn and are dropped.
     /// Returns whether it was said, so the words are only shown when they are.
@@ -220,7 +224,7 @@ export function createSound() {
       if (grunt) { if (now - (last.get('grunt') ?? -1) < .18) return false; last.set('grunt', now); }
       else { if (!main && now < talkEnd) return false; if (now < talkEnd) talk.setTargetAtTime(0, now, .015); }
       played.say = (played.say ?? 0) + 1;
-      const said = speak(kits.voices, { t: now + .02, pan: Math.max(-.8, Math.min(.8, pan)), room: v.room ?? .08, vol: (v.level ?? 1) * soft }, line, { ...v, f: v.f * (.96 + Math.random() * .08) });
+      const said = speak(kits.voices, { t: now + SOON, pan: Math.max(-.8, Math.min(.8, pan)), room: v.room ?? .08, vol: (v.level ?? 1) * soft }, line, { ...v, f: v.f * (.96 + Math.random() * .08) });
       if (!grunt) { talk = said.gain; talkEnd = now + said.seconds; }
       return true;
     },
